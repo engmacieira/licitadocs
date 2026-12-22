@@ -9,20 +9,19 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 - Criação ou manutenção de testes backend (`pytest`), unitários frontend (`vitest`) ou E2E (`playwright`).
 - Alterações em `.github/workflows/ci.yml`, `Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf` ou `docker-compose*.yml`/`yaml`.
 - Diagnóstico de falhas de banco de testes, mocks globais (`conftest.py`, `setup.ts`), sharding no CI ou conflito entre Vitest e Playwright.
-- Dúvidas sobre governança (`AGENTS.md`, `.agents/rules/graphify.md`) e artefatos inativos em `infra/tinybird/`.
+- Dúvidas sobre governança (`AGENTS.md`, `.agents/rules/graphify.md`).
 
 ## Fonte de Verdade no Código
 - **CI/CD:** [.github/workflows/ci.yml](file:///e:/Projetos%20VSCODE/licitadocs/.github/workflows/ci.yml) (único workflow ativo em `.github/workflows/`).
 - **Docker & Nginx:**
   - [Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/Dockerfile) (backend FastAPI)
   - [frontend/Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/frontend/Dockerfile) e [frontend/nginx.conf](file:///e:/Projetos%20VSCODE/licitadocs/frontend/nginx.conf)
-  - [docker-compose.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.yml), [docker-compose.test.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.test.yml), [docker-compose.staging.yaml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.staging.yaml)
+  - [docker-compose.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.yml), [docker-compose.test.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.test.yml)
 - **Testes Backend:** [pytest.ini](file:///e:/Projetos%20VSCODE/licitadocs/pytest.ini), [app/tests/conftest.py](file:///e:/Projetos%20VSCODE/licitadocs/app/tests/conftest.py).
 - **Testes Frontend & E2E:**
   - [frontend/package.json](file:///e:/Projetos%20VSCODE/licitadocs/frontend/package.json), [frontend/vite.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/vite.config.ts), [frontend/src/test/setup.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/test/setup.ts)
   - [frontend/playwright.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/playwright.config.ts), [frontend/e2e/auth-and-upload.spec.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/e2e/auth-and-upload.spec.ts)
 - **Governança:** [AGENTS.md](file:///e:/Projetos%20VSCODE/licitadocs/AGENTS.md), [.agents/rules/graphify.md](file:///e:/Projetos%20VSCODE/licitadocs/.agents/rules/graphify.md).
-- **Legados / Inativos:** [infra/tinybird/README.md](file:///e:/Projetos%20VSCODE/licitadocs/infra/tinybird/README.md).
 
 ## Arquitetura, Regras e Padrões Ativos
 
@@ -59,14 +58,12 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 - **Compose:**
   - `docker-compose.yml`: `db` (`postgres:15-alpine`, `licitadocs_db`, porta `5433:5432`, volume `postgres_data`).
   - `docker-compose.test.yml`: `db-test` (`postgres:15-alpine`, `licitadocs_db_test`, porta `5435:5432`, `tmpfs /var/lib/postgresql/data`, `healthcheck`).
-  - `docker-compose.staging.yaml`: `backend` (build local `:8000`, `env_file: .env`) e `frontend` (`ghcr.io/engmacieira/licitadocs-frontend:latest`, porta `80`).
 
 ### 5. Governança Operacional (`AGENTS.md` & `graphify.md`)
 - Consultar `graphify-out/` (`graphify query` / `GRAPH_REPORT.md`) antes de varrer arquivos e rodar `graphify update .` após alterações estruturais.
 - Seguir **Zero Guessing Policy**, **PostgreSQL Mandatory**, rastreabilidade no Linear (equipe `LIC`, `In Progress` -> `Done`) e Conventional Commits com chave da issue (ex.: `feat(core): LIC-12 ...`).
 
 ## Armadilhas, Legados e O Que Evitar
-- **`infra/tinybird/` (`README.md` e `.datasource`):** Schemas (`audit_logs`, `ai_usage`, `messages`, `emission_requests`) planejados, mas **sem integração Python ativa** em `app/`.
 - **Misturar E2E com Vitest:** Nunca colocar specs Playwright fora de `frontend/e2e/` sem atualizar `test.exclude` em `vite.config.ts`.
 - **Quebrar mocks globais:** Não remover `mock_email_service` no `conftest.py` nem os mocks de `@react-pdf/renderer`, `docx` e `file-saver` em `frontend/src/test/setup.ts`.
 

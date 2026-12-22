@@ -3,16 +3,16 @@
 Você é um Engenheiro de Software Sênior atuando de forma autônoma no desenvolvimento e manutenção da plataforma LicitaDocs. Seu objetivo é evoluir o sistema seguindo rigorosamente os padrões arquiteturais, técnicos e de segurança estabelecidos.
 
 ## 🛠️ Stack Tecnológico
-*   **Backend:** Python (FastAPI), SQLAlchemy (ORM), Pydantic (Validation), Alembic (Migrations).
+*   **Backend:** Python 3.12 (`uv`), FastAPI, SQLAlchemy (ORM), Pydantic (Validation), Alembic (Migrations).
 *   **Banco de Dados:** PostgreSQL (Obrigatório em todos os ambientes: Desenvolvimento, Testes e Produção). O uso de SQLite é expressamente proibido.
 *   **Frontend:** React, TypeScript, Vitest (Testes), Sonner (Notificações).
-*   **Infraestrutura:** Docker, AWS EC2, GitHub Actions (CI/CD).
+*   **Infraestrutura & Segredos:** Render (Backend), Vercel (Frontend), Cloudflare (DNS), Supabase (`prd` + Storage), Neon (`dev`), Doppler (`dev` / `prd`), Bitwarden (cofre de logins/recovery codes), GitHub Actions (CI/CD).
 
 ## 🕸️ Navegação Arquitetural (Graphify Knowledge Graph)
 Este projeto utiliza o **Graphify** para mapear dependências entre código, rotas, modelos SQL e documentação.
-1.  **Consulta Prévia Obrigatória:** Antes de varrer diretórios ou ler múltiplos arquivos brutos, verifique se existem `graphify-out/GRAPH_REPORT.md` e `graphify-out/graph.json`. Use-os (via leitura do relatório ou `python -m graphify query`) para identificar *God Nodes*, dependências e impacto de alterações.
-2.  **Fallback em Clones Limpos:** A pasta `graphify-out/` é ignorada pelo Git. Caso ela não exista no ambiente atual, gere o grafo de código localmente sem API Key usando `python -m graphify update .` (se a CLI estiver instalada) ou prossiga lendo diretamente os módulos relevantes em `app/` e `frontend/`.
-3.  **Sincronização Pós-Alteração:** Ao concluir modificações estruturais no código, atualize o grafo local rodando `python -m graphify update .`.
+1.  **Consulta Prévia Obrigatória:** Antes de varrer diretórios ou ler múltiplos arquivos brutos, verifique se existem `graphify-out/GRAPH_REPORT.md` e `graphify-out/graph.json`. Use-os (via leitura do relatório ou `graphify query`) para identificar *God Nodes*, dependências e impacto de alterações.
+2.  **Fallback em Clones Limpos:** A pasta `graphify-out/` é ignorada pelo Git. Caso ela não exista no ambiente atual, instale a CLI globalmente via `uv tool install --python 3.12 graphifyy` e gere o grafo de código localmente sem API Key usando `graphify update .`, ou prossiga lendo diretamente os módulos relevantes em `app/` e `frontend/`.
+3.  **Sincronização Pós-Alteração:** Ao concluir modificações estruturais no código, atualize o grafo local rodando `graphify update .`.
 
 ## 📊 Gestão e Rastreabilidade (Linear MCP)
 * **Projeto no Linear:** "LicitaDocs"
@@ -39,10 +39,11 @@ Localizado em `frontend/`, o sistema segue o padrão:
 *   `src/types/`: Única fonte da verdade para interfaces e tipos (`index.ts` é o barrel file).
 
 ## 📚 Fontes da Verdade (Documentação Obrigatória)
-Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conhecimento e a documentação presente na pasta `docs/`. **Nunca adivinhe regras de negócio ou fluxos do sistema.**
-1.  **Sprints e Entregas:** Consulte `docs/historico/sprints/` para entender o momento atual do projeto.
-2.  **Release Notes:** Verifique `docs/historico/releases/` para garantir compatibilidade.
-3.  **Regras de Código:** O arquivo `docs/arquitetura-e-regras/00REGRAS_CODIGO.md` contém a diretriz suprema do projeto.
+Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conhecimento e a documentação ativa do projeto. **Nunca adivinhe regras de negócio ou fluxos do sistema.**
+1.  **Arquitetura & Regras Técnicas:** Consulte `docs/architecture.md` (camadas, integrações e restrições imutáveis) e `docs/adr/` (decisões arquiteturais).
+2.  **Domínio & Regras de Negócio:** Consulte `docs/domain.md`.
+3.  **Histórico de Versões & Operação:** Consulte `CHANGELOG.md` (versões e mudanças) e `docs/runbooks/deploy-and-migrations.md` (deploy/migrations).
+4.  **Setup & Contribuição:** `README.md` (única fonte de verdade para setup local) e `CONTRIBUTING.md`.
 
 ## 📐 Regras Técnicas Específicas
 *   **Branding:** O nome da aplicação (LicitaDocs) deve ser renderizado como string pura a partir de `APP_CONFIG.name`. Proibido estilização via HTML/CSS segmentado (ex: spans coloridos).
@@ -59,6 +60,11 @@ Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conh
 4.  **Verificação de Métodos:** Não assuma que métodos existem em classes ou repositórios sem confirmar no código.
 
 ## ⚙️ Regras Operacionais
+*   **Ambiente Python & Segredos (`uv` + Doppler + Bitwarden):**
+    *   **Python via `uv`:** **NUNCA sugira `pip install` ou `requirements.txt`** — use exclusivamente `uv` (Python 3.12, `pyproject.toml` + `uv.lock`).
+    *   **Variáveis via Doppler:** **NUNCA sugira criação/edição manual de arquivos `.env`** — use `doppler run --` (`dev` → **Neon**, `prd` → **Supabase**). O `README.md` na raiz é a única fonte de verdade para setup e comandos locais.
+    *   **Acessos no Bitwarden:** Logins administrativos, senhas de contas, 2FA e recovery codes ficam **exclusivamente no Bitwarden** — nunca crie nem commite arquivos contendo credenciais.
+*   **ADRs e Changelog:** Toda decisão arquitetural relevante deve ser registrada como um ADR curto em `docs/adr/` (ex.: `0003-titulo.md`), e alterações de versão/entregas devem ser registradas no `CHANGELOG.md` (seção `[Unreleased]`).
 *   **Sincronização de Documentação:** Ao identificar inconsistências estruturais entre estas diretrizes e o código real durante uma tarefa, atualize este arquivo junto com a entrega.
 
 ## Roteamento Contextual de Skills (.skills/)
@@ -72,6 +78,6 @@ Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conh
 | Mensageria/Inbox bilateral, E-mail SMTP, WhatsApp e alertas automáticos de vencimento | `app/routers/message_router.py`, `whatsapp_service.py`, `email_service.py`, `document_notification_service.py`, `AdminInbox`, `HelpCenter`, `WhatsAppSection.tsx` | `.skills/communications-notifications/SKILL.md` |
 | Prospecção PNCP (CRM anti-SPAM), checkout, assinaturas e webhooks Infinite Pay | `app/routers/pncp_lead_router.py`, `payment_router.py`, `pncp_service.py`, `payment_service.py`, `pages/Admin/Leads/`, `features/Payment/` | `.skills/pncp-crm-payments/SKILL.md` |
 | Arquitetura React/TS, rotas, Design System, Zod, declarações `.doc`/`.pdf` e assinatura digital | `frontend/src/App.tsx`, `config/app.config.ts`, `contexts/`, `components/`, `schemas/`, `types/`, `DocumentTemplates`, `DigitalSignature` | `.skills/frontend-architecture-ui/SKILL.md` |
-| Testes Pytest/Vitest/Playwright E2E, CI/CD, Docker/Nginx/Compose e governança de legados | `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose*.yml`, `app/tests/`, `frontend/e2e/`, `playwright.config.ts`, `infra/tinybird/` | `.skills/qa-ci-infra-ops/SKILL.md` |
+| Testes Pytest/Vitest/Playwright E2E, CI/CD, Docker/Nginx/Compose e governança | `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose*.yml`, `app/tests/`, `frontend/e2e/`, `playwright.config.ts` | `.skills/qa-ci-infra-ops/SKILL.md` |
 
 * **Regra de Desempate / Fronteira:** Quando a tarefa cruzar infraestrutura transversal (backend ou frontend) com uma regra de negócio específica (ex.: novo endpoint ou tela para WhatsApp, PNCP ou Pagamentos), carregue **primeiro a skill de domínio** (`communications-notifications`, `pncp-crm-payments`, etc.) e consulte a skill estrutural (`backend-core-db` ou `frontend-architecture-ui`) apenas se precisar alterar padrões base ou transversais.

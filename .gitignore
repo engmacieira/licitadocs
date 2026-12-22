@@ -1,39 +1,72 @@
+# ==============================================================================
+# Python & Ambientes Virtuais
+# ==============================================================================
 __pycache__/
 *.py[cod]
 *$py.class
-.env
-.env.staging
-.env.production
-.env.development
-*.pem
-.venv
-.zip
-*.zip
-env/
+.venv/
 venv/
-txt/
-.idea/
-.vscode/
-debug_models.py
-test_ai.py
-manual_test_ai.py
-storage/
-uploads/
-scripts/
+env/
+.git
+
+# ==============================================================================
+# Node / Frontend
+# ==============================================================================
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+node_modules/
+
+# ==============================================================================
+# Variáveis de Ambiente & Segredos
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
 google_credentials.json
 client_secrets.json
 token.json
-.github/workflows/ci_copy.yml
-test_fluxo_emails.py
-graphify-out/
-.graphify/
-.coverage
-coverage.json
-backend_coverage.txt
-backend-coverage/
-frontend-coverage/
-test-results/
-node_modules/
+
+# ==============================================================================
+# Banco de Dados Local (PostgreSQL obrigatório)
+# ==============================================================================
 *.db
 *.sqlite*
+
+# ==============================================================================
+# Testes & Cobertura
+# ==============================================================================
+.pytest_cache/
+.coverage
+coverage/
+htmlcov/
+test-results/
+playwright-report/
 dummy_100kb_stream.pdf
+
+# ==============================================================================
+# Armazenamento & Uploads
+# ==============================================================================
+storage/
+uploads/
+
+# ==============================================================================
+# Ferramentas & Knowledge Graph
+# ==============================================================================
+graphify-out/
+.graphify/
+
+# ==============================================================================
+# IDEs & Sistema Operacional
+# ==============================================================================
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ==============================================================================
+# Arquivos Compactados & Locais
+# ==============================================================================
+*.zip
+scripts/

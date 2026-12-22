@@ -19,7 +19,7 @@ O **LicitaDocs** centraliza e automatiza a conformidade documental de empresas q
 O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (Frontend), com **PostgreSQL obrigatório em todos os ambientes** (desenvolvimento, testes e produção).
 
 ### Backend (`app/`)
-* **Linguagem & Framework:** Python 3.11+, FastAPI (`0.128.0`), Uvicorn e AnyIO.
+* **Linguagem & Framework:** Python 3.12 (gerenciado com `uv`), FastAPI (`0.128.0`), Uvicorn e AnyIO.
 * **Padrão Arquitetural:** MVC / Repository (`routers/` → `services/` → `repositories/` → `models/` + `schemas/`).
 * **Banco de Dados & Migrações:** PostgreSQL 15+, SQLAlchemy (`2.0.45`) com *connection pool* configurado e *Soft Delete* (`SoftDeleteMixin`), Alembic (`1.18.3`) e integração com Supabase (`supabase`, `postgrest`, `storage3`).
 * **Segurança & Middlewares:**
@@ -28,9 +28,9 @@ O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (F
   * Limite de tamanho de payload em uploads (`PayloadSizeLimitMiddleware` com máximo de 20 MB).
   * Trilha de auditoria sistêmica (`AuditMiddleware`) e rastreamento por `X-Request-ID` (`asgi-correlation-id`).
   * Documentação Swagger/ReDoc ocultada automaticamente quando `ENV=production`.
-* **Automação & Crawlers:** Motor baseado em *Strategy Pattern* (`CrawlerFactory` e `BaseCrawler`) com `httpx` e `playwright` para emissão/consulta (`CartaoCNPJCrawler`, `FGTSCrawlerV1`, `TSTCrawlerV1`) e orquestração em `OrchestratorService` (APScheduler desativado/comentado no `main.py` atual; robôs externos temporariamente pausados conforme [ROADMAP_VISAO_FUTURA.md](docs/guia-e-roadmap/ROADMAP_VISAO_FUTURA.md)).
+* **Automação & Crawlers:** Motor baseado em *Strategy Pattern* (`CrawlerFactory` e `BaseCrawler`) com `httpx` e `playwright` para emissão/consulta (`CartaoCNPJCrawler`, `FGTSCrawlerV1`, `TSTCrawlerV1`) e orquestração em `OrchestratorService` (APScheduler desativado/comentado no `main.py` atual; detalhes em [docs/architecture.md](docs/architecture.md)).
 * **Inteligência Artificial:** SDK oficial do Google Gemini (`google-genai`, modelo `gemini-2.0-flash`) em `AIClient` + `AIService`, utilizando RAG sobre os documentos unificados do tenant e controle de cota diária (`DAILY_TOKEN_LIMIT = 30000`) via `AIQuotaRepository`.
-* **Observabilidade & Mensageria:** Sentry (`sentry-sdk`), `structlog`, envio de e-mails transacionais (`EmailService` via SMTP) e integração assíncrona com a API pública do PNCP (`PncpService`).
+* **Observabilidade & Mensageria:** Sentry (`sentry-sdk`), `structlog`, envio de e-mails transacionais (`EmailService` via **Resend**, usando a chave legada `SMTP_PASSWORD`) e integração assíncrona com a API pública do PNCP (`PncpService`).
 
 ### Frontend (`frontend/`)
 * **Core:** React 19 (`19.2.0`), TypeScript (`~5.9.3`), Vite (`7.2.4`).
@@ -41,9 +41,24 @@ O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (F
 * **Testes:** Vitest (`^4.0.18`), React Testing Library e `jsdom`.
 
 ### Infraestrutura & CI/CD
-* **Containers:** `Dockerfile` (Python `3.11-slim` + Uvicorn) e `frontend/Dockerfile` (*multi-stage build* Node 22 Alpine → Nginx Alpine com [frontend/nginx.conf](frontend/nginx.conf) configurado para fallback SPA `try_files`).
-* **Orquestração Local & Staging:** `docker-compose.yml` (PostgreSQL 15 local), `docker-compose.test.yml` (PostgreSQL 15 em `tmpfs` para testes rápidos) e `docker-compose.staging.yaml` (backend local + imagem frontend no GHCR).
-* **Pipeline CI:** GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) executando testes em paralelo (*matrix sharding*: 4 shards para `pytest` no backend com serviço `postgres:15` e 3 shards para `vitest` no frontend) em pushes de branches de trabalho e PRs para `main` e `develop`.
+* **Containers:** `Dockerfile` (Python `3.12-slim` + `uv` + Uvicorn) e `frontend/Dockerfile` (*multi-stage build* Node 22 Alpine → Nginx Alpine com [frontend/nginx.conf](frontend/nginx.conf) configurado para fallback SPA `try_files`).
+* **Orquestração Local (Opcional):** `docker-compose.yml` (PostgreSQL 15 local) e `docker-compose.test.yml` (PostgreSQL 15 em `tmpfs` para testes rápidos).
+* **Pipeline CI:** GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) executando testes em paralelo com `uv` (*matrix sharding*: 4 shards para `pytest` no backend com serviço `postgres:15` e 3 shards para `vitest` no frontend) em pushes de branches de trabalho e PRs para `main` e `develop`.
+
+#### Serviços e Infraestrutura Gerenciada
+
+| Serviço | Papel na Stack |
+| :--- | :--- |
+| **Render** | Hospedagem do Backend FastAPI (`prd`, via `Dockerfile` + `uv`) |
+| **Vercel** | Build e deploy contínuo do Frontend React/Vite (`prd`) |
+| **Supabase** | PostgreSQL oficial de produção (`prd`) + Storage privado (`documentos-usuarios`, `cofre-digital`) |
+| **Neon** | PostgreSQL serverless exclusivo para desenvolvimento local e testes (`dev`) |
+| **Doppler** | Cofre e injeção de variáveis de ambiente (projeto `licitadocs`: `dev` → Neon, `prd` → Supabase) |
+| **Bitwarden** | Cofre de senhas da equipe (e-mails donos das contas, logins, chaves mestras e recovery codes — fora do Git) |
+| **Resend** | E-mail transacional (`EmailService`, mantendo a chave legada `SMTP_PASSWORD`) |
+| **Cloudflare** | DNS e segurança do domínio `licitadocs.com.br` |
+| **Zoho Mail** | E-mail corporativo e caixas de entrada administrativas |
+| **Sentry** | Monitoramento de erros em tempo real (backend e frontend) |
 
 ---
 
@@ -101,12 +116,14 @@ licitadocs/
 │   ├── utils/                      # Helpers (arquivos, validações, etc.)
 │   ├── dependencies.py             # Injeção de dependências, auth JWT e RBAC
 │   └── main.py                     # Entrypoint FastAPI, middlewares e registro de routers
-├── docs/                           # Documentação de negócio, guias, histórico e minutas
-│   ├── arquitetura-e-regras/       # Regras de código, user stories, domínio e segurança IA
-│   ├── guia-e-roadmap/             # Guias de entrada, dívidas técnicas e roadmap
-│   ├── historico/                  # Sprints finalizados, kanban e release notes (até v2.1.0)
-│   ├── juridico/                   # Documentos jurídicos (Contrato, Procuração, Termo)
-│   └── minutas/                    # Minutas e avisos operacionais
+├── docs/                           # Documentação técnica ativa (Docs-as-Code)
+│   ├── adr/                        # Architecture Decision Records (ADRs)
+│   ├── runbooks/                   # Runbooks operacionais (deploy, migrations, rotação)
+│   ├── architecture.md             # Arquitetura técnica, camadas, integrações e regras imutáveis
+│   ├── domain.md                   # Regras de negócio, entidades, RBAC e user stories ativas
+│   └── historico/                  # Arquivo histórico (sprints, releases legadas e docs arquivados)
+├── legal/                          # Documentos jurídicos (Contrato, Procuração, Termo de Aceite)
+├── templates/                      # Minutas e modelos operacionais de comunicação
 ├── frontend/                       # Frontend React + TypeScript + Vite
 │   ├── src/
 │   │   ├── components/             # Componentes compartilhados e layouts (MainLayout, PublicLayout, ProtectedRoute)
@@ -126,131 +143,124 @@ licitadocs/
 │   ├── nginx.conf                  # Configuração SPA e cache de estáticos
 │   ├── package.json                # Scripts e dependências do frontend
 │   └── README.md                   # Guia complementar específico do frontend
-├── infra/                          # Configurações auxiliares de infraestrutura
 ├── scripts/                        # Scripts de seed (reset_and_seed.py, seed_document_types.py)
-├── .env.example                    # Modelo de variáveis de ambiente
+├── .env.example                    # Catálogo de referência das variáveis (valores reais no Doppler)
+├── .python-version                 # Versão Python fixada (3.12) para uv
 ├── AGENTS.md                       # Diretrizes arquiteturais e operacionais para agentes
+├── CHANGELOG.md                    # Histórico oficial de versões (Keep a Changelog)
+├── CONTRIBUTING.md                 # Fluxo de branches, commits e checklist de PR
 ├── alembic.ini                     # Configuração do Alembic
 ├── docker-compose.yml              # Banco PostgreSQL 15 local (porta 5433)
 ├── docker-compose.test.yml         # Banco PostgreSQL 15 em tmpfs para testes (porta 5435)
-├── docker-compose.staging.yaml     # Stack de staging (Backend + Frontend Nginx)
-├── Dockerfile                      # Imagem Docker do Backend FastAPI
-├── pytest.ini                      # Configuração do Pytest
-└── requirements.txt                # Dependências Python do Backend
+├── Dockerfile                      # Imagem Docker do Backend FastAPI (Python 3.12 + uv)
+├── pyproject.toml                  # Dependências Python (produção + dev) e configuração do Pytest
+└── uv.lock                         # Lockfile determinístico gerenciado pelo uv
 ```
 
 ---
 
-## ⚙️ Setup Local, Variáveis de Ambiente e Testes
+## ⚙️ Setup Local, Variáveis de Ambiente e Operação
+
+> **Única fonte de verdade:** este `README.md` centraliza todo o fluxo de setup e operação local do projeto. **Não use `pip install` nem crie arquivos `.env` manualmente** — o ambiente Python é gerenciado exclusivamente via **`uv`** e os segredos/variáveis são injetados em tempo de execução via **Doppler**.
 
 ### 1. Pré-requisitos
-* **Python:** `3.11+`
-* **Node.js:** `20+` (e `npm`)
-* **Docker & Docker Compose** (ou instância PostgreSQL 15+ acessível)
+* **`uv`** (gerenciador de ambiente e pacotes Python — instala e utiliza automaticamente **Python 3.12** conforme [.python-version](.python-version))
+* **`doppler` CLI** (gestão de segredos e variáveis de ambiente — projeto `licitadocs`, dois ambientes principais: `dev` no **Neon** e `prd` no **Supabase**)
+* **Node.js** (`20+` e `npm`)
+* *(Opcional)* **Docker & Docker Compose**, caso deseje subir PostgreSQL local em container.
 
-### 2. Variáveis de Ambiente (`.env`)
-Crie um arquivo `.env` na raiz do repositório baseado em [.env.example](.env.example). As variáveis mapeadas no projeto são:
+### 2. Setup em Máquina Nova (Notebook Pessoal ou PC sem Docker)
+Na raiz do repositório:
 
-| Categoria | Variáveis |
-| :--- | :--- |
-| **Ambiente & Infra** | `ENV` (`development`, `staging`, `production`), `FRONTEND_URL`, `CORS_ORIGINS`, `STORAGE_PATH` |
-| **Banco de Dados & Supabase** | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_JWT_SECRET`, `SENHA_PROJETO_SUPABASE`, `BANCO_AWS`, `SENHA_AWS` |
-| **Segurança & JWT** | `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `RESET_TOKEN_EXPIRE_MINUTES` |
-| **OAuth** | `GOOGLE_ID_do_cliente`, `GOOGLE_Chave_secreta_do_cliente`, `AZURE_ID_do_aplicativo`, `AZURE_Chave_secreta_do_client` |
-| **IA & Integrações** | `GOOGLE_API_KEY`, `SENTRY_DSN`, `GITHUB`, `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` |
-| **E-mail (SMTP)** | `SMTP_SERVER`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAILS_FROM_EMAIL`, `EMAILS_FROM_NAME`, `ADMIN_EMAIL_NOTIFICATIONS` |
-| **WhatsApp & Pagamentos** | `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `INFINITEPAY_API_KEY`, `INFINITEPAY_WEBHOOK_SECRET` |
-
-> No **Frontend**, o build/CI utiliza `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e a flag opcional `VITE_COMING_SOON_MODE`.
-
-### 3. Executando Localmente (Backend + Banco + Frontend)
-
-#### A. Banco de Dados (Docker Compose)
-Sobe o PostgreSQL 15 na porta `5433` (conforme [docker-compose.yml](docker-compose.yml)):
 ```bash
-docker compose up -d
-```
-Exemplo de `DATABASE_URL` para o banco local acima:
-```text
-postgresql://licita_user:licita_pass@localhost:5433/licitadocs
+# 1. Atualizar o código
+git pull
+
+# 2. Sincronizar ambiente virtual (.venv) e dependências Python (produção + dev)
+uv sync
+
+# 3. Autenticar no Doppler e vincular este diretório ao projeto
+doppler login
+doppler setup
+# Quando solicitado, selecione:
+#   Projeto: licitadocs
+#   Config:  dev
 ```
 
-#### B. Backend (FastAPI)
+### 3. Comandos do Dia a Dia
+
+#### A. Backend (API FastAPI)
 ```bash
-# Criar e ativar ambiente virtual (opcional, recomendado)
-python -m venv .venv
-
-# Instalar dependências
-pip install -r requirements.txt
-
-# Aplicar migrações do banco de dados
-alembic upgrade head
-
-# Iniciar servidor de desenvolvimento
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+doppler run -- uv run uvicorn app.main:app --reload
 ```
 *Health check:* `http://localhost:8000/` (Swagger em `/docs` quando `ENV != production`).
 
-#### C. Frontend (React + Vite)
+#### B. Migrações de Banco de Dados (Alembic)
+```bash
+# Aplicar todas as migrações pendentes
+doppler run -- uv run alembic upgrade head
+
+# Verificar head atual
+doppler run -- uv run alembic heads
+```
+
+#### C. Testes Backend (`pytest`)
+```bash
+doppler run -- uv run pytest
+```
+> No CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), a execução é distribuída com `pytest-split` (`uv run pytest --splits 4 --group <1..4>`). Caso queira rodar contra um PostgreSQL de testes local em Docker (`tmpfs` na porta `5435`), utilize `docker compose -f docker-compose.test.yml up -d`.
+
+#### D. Frontend (React + Vite)
 Consulte também o guia complementar em [frontend/README.md](frontend/README.md):
 ```bash
-cd frontend
-npm install
-npm run dev
+cd frontend && npm install && npm run dev
 ```
 A interface estará disponível em `http://localhost:5173`.
 
-#### D. Stack via Docker Compose (Staging)
-Para subir Backend + Frontend empacotado com Nginx utilizando [docker-compose.staging.yaml](docker-compose.staging.yaml):
+**Checks e testes do Frontend** (a partir de `frontend/`):
 ```bash
-docker compose -f docker-compose.staging.yaml up -d --build
+npm run test        # Testes unitários e de componentes (Vitest)
+npm run coverage    # Cobertura de testes
+npm run type-check  # Checagem de tipos TypeScript
+npm run lint        # Lint (ESLint)
+npm run build       # Build de produção
 ```
 
-### 4. Executando Testes e Verificações
-
-#### Backend (`pytest`)
-O projeto utiliza um banco PostgreSQL 15 dedicado em memória (`tmpfs`) na porta `5435` definido em [docker-compose.test.yml](docker-compose.test.yml):
+#### E. Docker Compose (Opcional — PostgreSQL Local)
 ```bash
-# 1. Subir o banco de testes
-docker compose -f docker-compose.test.yml up -d
-
-# 2. Garantir DATABASE_URL apontando para postgresql://postgres:postgres@localhost:5435/licitadocs_test
-# 3. Aplicar migrações no banco de testes
-alembic upgrade head
-
-# 4. Rodar a suíte completa de testes
-python -m pytest
+# PostgreSQL 15 local na porta 5433 (docker-compose.yml)
+docker compose up -d
 ```
-> No CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), a execução é distribuída com `pytest-split` (`python -m pytest --splits 4 --group <1..4>`).
 
-#### Frontend (`vitest` e checks)
-A partir do diretório `frontend/`:
-```bash
-# Testes unitários e de componentes
-npm run test
+### 4. Referência de Variáveis de Ambiente (Doppler)
+O projeto utiliza **dois ambientes principais no Doppler** (projeto `licitadocs`):
+* **`dev`** → Banco **Neon** (desenvolvimento local e testes)
+* **`prd`** → Banco **Supabase** (produção)
 
-# Cobertura de testes
-npm run coverage
+O arquivo [.env.example](.env.example) existe apenas como catálogo de documentação das chaves ativas utilizadas pela aplicação:
 
-# Checagem de tipos TypeScript
-npm run type-check
-
-# Lint (ESLint)
-npm run lint
-
-# Build de produção
-npm run build
-```
+| Categoria | Variáveis Ativas |
+| :--- | :--- |
+| **Ambiente & Infra** | `ENV` (`development`, `test`, `production`), `FRONTEND_URL`, `CORS_ORIGINS`, `ALLOWED_EXTENSIONS` |
+| **Banco de Dados & Storage** | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY` |
+| **Segurança & Auth (JWT/OAuth)** | `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `RESET_TOKEN_EXPIRE_MINUTES`, `SUPABASE_JWT_SECRET` |
+| **IA & Observabilidade** | `GOOGLE_API_KEY`, `SENTRY_DSN` |
+| **E-mail Transacional (Resend)** | `EMAILS_FROM_NAME`, `SMTP_PASSWORD` *(API Key do Resend)*, `EMAILS_FROM_EMAIL`, `ADMIN_EMAIL_NOTIFICATIONS` |
+| **WhatsApp & Alertas (Evolution API)** | `WHATSAPP_ENABLED`, `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `WHATSAPP_INSTANCE`, `WHATSAPP_TIMEOUT_SECONDS`, `DOCUMENT_EXPIRATION_ALERT_DAYS` |
+| **Pagamentos (Infinite Pay)** | `INFINITEPAY_ENABLED`, `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY`, `INFINITEPAY_WEBHOOK_SECRET`, `INFINITEPAY_API_URL`, `INFINITEPAY_WEBHOOK_URL`, `INFINITEPAY_REDIRECT_URL`, `INFINITEPAY_TIMEOUT_SECONDS` |
+| **Frontend (Vite) & E2E** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, `VITE_COMING_SOON_MODE`, `VITE_PUBLIC_POSTHOG_KEY`, `VITE_PUBLIC_POSTHOG_HOST`, `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_SKIP_WEBSERVER` |
 
 ---
 
-## 🤝 Fluxo de Contribuição e Governança
+## 📚 Mapa da Documentação e Governança
 
-1. **Diretrizes Obrigatórias:** Leia [AGENTS.md](AGENTS.md) e [docs/arquitetura-e-regras/00REGRAS_CODIGO.md](docs/arquitetura-e-regras/00REGRAS_CODIGO.md) antes de propor alterações. O projeto segue o protocolo *Zero Guessing* e proíbe o uso de SQLite.
-2. **Rastreabilidade (Linear):** As tarefas são gerenciadas no projeto **LicitaDocs** (equipe `LIC`). Referencie a issue correspondente nos commits seguindo o padrão Conventional Commits (ex: `feat(core): LIC-12 reestrutura módulo de contratos`).
-3. **Branches e Pull Requests:** O pipeline de CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) é disparado automaticamente em pushes de branches de trabalho e em Pull Requests direcionados para `main` ou `develop`.
-4. **Grafo de Arquitetura (Graphify):** Após alterações estruturais no código, atualize o grafo de conhecimento local executando `python -m graphify update .`.
-5. **Documentação de Produto:** Consulte [docs/arquitetura-e-regras/DOMINIO_NEGOCIO.md](docs/arquitetura-e-regras/DOMINIO_NEGOCIO.md), [docs/guia-e-roadmap/ROADMAP_VISAO_FUTURA.md](docs/guia-e-roadmap/ROADMAP_VISAO_FUTURA.md), as notas de versão em [docs/historico/releases/](docs/historico/releases/v2.1.0.md) e as sprints em [docs/historico/sprints/SPRINT_31_PNCP_LEADS.md](docs/historico/sprints/SPRINT_31_PNCP_LEADS.md).
+1. **Contribuição e PRs:** Leia [CONTRIBUTING.md](CONTRIBUTING.md) para fluxo de branches, Conventional Commits e checklist obrigatório de PR.
+2. **Histórico de Versões:** Acompanhe entregas e mudanças em [CHANGELOG.md](CHANGELOG.md) (releases anteriores até `v2.1.0` arquivadas em `docs/historico/releases/`).
+3. **Arquitetura e Regras Técnicas:** Consulte [docs/architecture.md](docs/architecture.md) e [AGENTS.md](AGENTS.md) (Zero Guessing Policy e PostgreSQL obrigatório).
+4. **Domínio e Regras de Negócio:** Consulte [docs/domain.md](docs/domain.md).
+5. **Decisões Arquiteturais (ADRs):** Consulte [docs/adr/](docs/adr/) ([ADR-0001: uv](docs/adr/0001-uv-package-manager.md), [ADR-0002: Doppler](docs/adr/0002-doppler-secrets.md)).
+6. **Operação e Deploy (Runbooks):** Consulte [docs/runbooks/deploy-and-migrations.md](docs/runbooks/deploy-and-migrations.md).
+7. **Grafo de Arquitetura (Graphify):** Após alterações estruturais no código, atualize o grafo de conhecimento local executando `graphify update .` (instalação única via `uv tool install --python 3.12 graphifyy`).
 
 ---
 **LicitaDocs** — Repositório privado.
