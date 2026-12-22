@@ -1,12 +1,20 @@
-# Usa uma imagem oficial e leve do Python
-FROM python:3.11-slim
+# Usa uma imagem oficial e leve do Python alinhada com .python-version (3.12)
+FROM python:3.12-slim
+
+# Copia o binário oficial do uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 # Define o diretório de trabalho dentro do contêiner
 WORKDIR /src
 
-# Copia os requisitos e instala
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Otimizações do uv para containers e inclusão da .venv no PATH
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/src/.venv/bin:$PATH"
+
+# Copia os manifestos de dependência e instala apenas dependências de produção
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Copia o código da pasta app para dentro do contêiner
 COPY ./app ./app

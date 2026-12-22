@@ -12,3 +12,4 @@ Rules:
 - If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context
 - After modifying code files in this session, run `graphify update .` to keep the graph current (AST-only, no API cost)
+- If the `graphify` CLI is not installed locally, install it as a global `uv` tool without modifying `pyproject.toml`: `uv tool install --python 3.12 graphifyy`

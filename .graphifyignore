@@ -1,3 +1,14 @@
+.venv/
+.git/
+__pycache__/
+graphify-out/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
 backend-coverage/
 frontend-coverage/
-*.log/
+alembic/versions/
+docs/historico/
+*.lock
+*.log
+package-lock.json

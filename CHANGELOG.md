@@ -1,0 +1,93 @@
+# 📋 Changelog
+
+Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
+
+O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e este projeto adere ao [Versionamento Semântico (SemVer)](https://semver.org/lang/pt-BR/).
+
+> **Nota sobre histórico legado:** As release notes detalhadas das versões `v0.1.0` até `v2.1.0` permanecem preservadas em `docs/historico/releases/`. A partir desta versão, todo o histórico de mudanças passa a ser mantido **exclusivamente** neste `CHANGELOG.md`.
+
+---
+
+## [Unreleased]
+
+### Adicionado
+* Migração completa do backend e CI para **`uv`** (`pyproject.toml`, `uv.lock`, `.python-version` fixado em Python `3.12`) com `[dependency-groups]` (`dev`) e `[tool.pytest.ini_options]`.
+* Adoção do **Doppler** (`licitadocs` / `dev` e `prd`) como fonte oficial de segredos e variáveis de ambiente locais (`doppler run --`), eliminando a dependência de `.env` manual.
+* Reestruturação da documentação para o padrão *Docs-as-Code*: criação de `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/architecture.md`, `docs/domain.md`, ADRs (`docs/adr/0001-uv-package-manager.md`, `docs/adr/0002-doppler-secrets.md`) e runbook operacional (`docs/runbooks/deploy-and-migrations.md`).
+* Configuração do **Graphify** via `uv tool install --python 3.12 graphifyy` e `.graphifyignore` enxuto.
+
+### Alterado
+* `Dockerfile` atualizado para `python:3.12-slim` com binário oficial do `uv` e `uv sync --frozen --no-dev --no-install-project`.
+* Pipeline `.github/workflows/ci.yml` migrado para `astral-sh/setup-uv@v4` com cache em `uv.lock`, `uv sync --frozen` e `uv run alembic/pytest`.
+* `README.md` consolidado como única fonte de verdade de setup e operação local.
+* Documentos jurídicos (`docs/juridico/`) e minutas (`docs/minutas/`) separados da documentação técnica de engenharia.
+
+### Removido
+* `requirements.txt` e `pytest.ini` (consolidados em `pyproject.toml` e `uv.lock`).
+* Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
+
+---
+
+## [2.1.0] - 2026-11-21
+
+### Adicionado
+* **Pagamentos e Recorrência (Infinite Pay):** endpoints em `/payments` (`PaymentService`, `PaymentRepository`, `PaymentEvent`) com checkout, consulta de status e webhooks idempotentes; fluxo completo em `frontend/src/features/Payment/`.
+* **WhatsApp & Alertas de Documentos:** adapter `WhatsAppService` (Evolution API), serviço `DocumentNotificationService` (`POST /admin/notifications/documents/dispatch`) e painel operacional `WhatsAppSection.tsx`.
+* **Prospecção PNCP & CRM Anti-SPAM:** modelo `PncpLead` (`pncp_leads`), `PncpService`, rotas `/admin/leads` com janela de cooldown anti-SPAM e painel `AdminLeadsPage`.
+* **E-mail Transacional & OAuth Híbrido:** `EmailService` via Resend API com templates Jinja2 em `BackgroundTasks`, verificação de e-mail (`is_email_verified`) e login social via Supabase OAuth (`POST /auth/oauth-register`).
+* **Páginas Legais & Observabilidade:** páginas `TermsOfUse` e `PrivacyPolicy`, configuração centralizada `app.config.ts`, integração com **Sentry** (backend + frontend), **PostHog** e suíte E2E com **Playwright**.
+
+### Alterado
+* Troca de senha isolada em `PATCH /users/me/password` (`PasswordUpdateDTO`), removida de `UserUpdate`.
+* `ALLOWED_EXTENSIONS` centralizado em `app/core/config.py`; *lazy loading* de rotas e separação de *vendor chunks* no frontend.
+* Otimização do CI com sharding (4 shards backend / 3 shards frontend) e filtros de caminho.
+
+### Corrigido
+* Alinhamento dos buckets privados do Supabase Storage (`documentos-usuarios` e `cofre-digital`) e rotas de download.
+* Loop infinito de re-renderização em `CompanySettings` e redirecionamento indevido para login em rotas públicas no interceptor Axios.
+
+---
+
+## [2.0.4] - 2026-04-15
+
+### Alterado
+* Otimização de gatilhos no workflow de CI/CD, incluindo bypass para alterações fora do escopo de testes.
+
+---
+
+## [2.0.3] - 2026-04-15
+
+### Adicionado
+* Integração da API Gemini aos módulos automatizados de manutenção/CI.
+
+---
+
+## [2.0.2] - 2026-04-15
+
+### Alterado
+* Sincronização da branch `main` com otimizações de cobertura de testes e documentação.
+
+---
+
+## [2.0.1] - 2026-04-15
+
+### Corrigido
+* Estabilização de infraestrutura de automação/IA e correção de caminhos no pipeline de CI.
+
+---
+
+## [2.0.0] - 2024-05-22
+
+### Adicionado
+* **Motor de Automação de Certidões (Strategy Pattern):** crawlers para Cartão CNPJ (BrasilAPI), TST e FGTS.
+* **Cofre Digital de Alta Performance:** gestão centralizada de documentos com *Unified DTOs* e storage em nuvem.
+* **Central de Mensagens Bilateral:** Inbox Administrativo e Help Center para clientes.
+* **Trilha de Auditoria (`AuditLog`)** e **Soft Delete** nos modelos principais.
+
+### Alterado
+* Migração integral para **PostgreSQL** com *Connection Pool* otimizado e arquitetura MVC/Repository desacoplada.
+* Blindagem RBAC (`ADMIN` / `CLIENT`, `MASTER` / `VIEWER`), política *Fail Fast* de variáveis críticas e validação matemática de CPF/CNPJ.
+* Deploy em produção na AWS EC2 via Docker Compose e CI espelhado com PostgreSQL dedicado.
+
+### Corrigido
+* *Race conditions* em cliques múltiplos via *Optimistic Concurrency Control*, travas contra uploads abusivos e erros de codificação no Windows.
