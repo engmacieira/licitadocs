@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { LifeBuoy } from 'lucide-react';
 
@@ -6,6 +6,7 @@ import { LifeBuoy } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUnreadCount } from '../../hooks/useUnreadCount';
+import type { InboxMessage } from '../../types';
 
 // Subcomponentes da Feature
 import { ContactSidebar } from './components/ContactSidebar';
@@ -30,7 +31,7 @@ export function HelpCenterOrchestrator() {
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     // --- ESTADOS DA API ---
-    const [messages, setMessages] = useState<any[]>([]);
+    const [messages, setMessages] = useState<InboxMessage[]>([]);
     const [isLoading, setIsLoading] = useState(false);
 
     // --- ESTADOS DE SELEÇÃO E CHAT ---
@@ -42,24 +43,36 @@ export function HelpCenterOrchestrator() {
     // --- CONTAGEM GLOBAL ---
     const { fetchUnreadCount } = useUnreadCount();
 
+    const companyId = currentCompany?.id;
+
     /** Carrega todas as mensagens e alertas associados à empresa. */
-    const loadMessages = async () => {
-        if (!currentCompany?.id) return;
+    const loadMessages = useCallback(async () => {
+        if (!companyId) return;
         setIsLoading(true);
         try {
-            const response = await api.get(`/messages/${currentCompany.id}`);
+            const response = await api.get<InboxMessage[]>(`/messages/${companyId}`);
             setMessages(response.data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao carregar mensagens.");
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [companyId]);
 
     useEffect(() => {
-        loadMessages();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentCompany]);
+        if (!companyId) return;
+        let active = true;
+        api.get<InboxMessage[]>(`/messages/${companyId}`)
+            .then((response) => {
+                if (active) setMessages(response.data);
+            })
+            .catch(() => {
+                if (active) toast.error("Erro ao carregar mensagens.");
+            });
+        return () => {
+            active = false;
+        };
+    }, [companyId]);
 
     // --- MARCAR TICKET COMO LIDO AO ABRIR ---
     useEffect(() => {
@@ -71,7 +84,7 @@ export function HelpCenterOrchestrator() {
                 })
                 .catch(() => console.error("Erro ao marcar ticket como lido."));
         }
-    }, [selectedTicketId, fetchUnreadCount]);
+    }, [selectedTicketId, fetchUnreadCount, loadMessages]);
 
     // --- FILTROS E DERIVAÇÕES DE DADOS ---
     const alerts = messages.filter(m => m.message_type === 'system');
@@ -79,7 +92,7 @@ export function HelpCenterOrchestrator() {
 
     const activeTicket = parentTickets.find(t => t.id === selectedTicketId);
     const activeThread = messages.filter(m => m.id === selectedTicketId || m.parent_id === selectedTicketId)
-        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        .sort((a, b) => new Date(a.created_at ?? '').getTime() - new Date(b.created_at ?? '').getTime());
 
     const activeAlert = alerts.find(a => a.id === selectedAlertId);
 
@@ -98,7 +111,7 @@ export function HelpCenterOrchestrator() {
             setReplyText('');
             fetchUnreadCount();
             loadMessages();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao enviar resposta.");
         } finally {
             setIsReplying(false);
@@ -113,7 +126,7 @@ export function HelpCenterOrchestrator() {
             loadMessages();
             // Volta para a lista automaticamente após marcar como lido
             setSelectedAlertId(null);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao confirmar leitura do aviso.");
         }
     };

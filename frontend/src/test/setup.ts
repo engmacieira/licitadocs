@@ -1,16 +1,17 @@
+import type { ReactNode } from 'react';
 import { afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
 
 // Mock global do @react-pdf/renderer para evitar erro de transformação do Vite
 vi.mock('@react-pdf/renderer', () => ({
-    PDFDownloadLink: ({ children }: any) => children({ loading: false }),
-    PDFViewer: ({ children }: any) => children,
-    Document: ({ children }: any) => children,
-    Page: ({ children }: any) => children,
-    Text: ({ children }: any) => children,
-    View: ({ children }: any) => children,
-    StyleSheet: { create: (s: any) => s },
+    PDFDownloadLink: ({ children }: { children: (state: { loading: boolean }) => ReactNode }) => children({ loading: false }),
+    PDFViewer: ({ children }: { children?: ReactNode }) => children,
+    Document: ({ children }: { children?: ReactNode }) => children,
+    Page: ({ children }: { children?: ReactNode }) => children,
+    Text: ({ children }: { children?: ReactNode }) => children,
+    View: ({ children }: { children?: ReactNode }) => children,
+    StyleSheet: { create: <T extends Record<string, unknown>>(s: T): T => s },
     Font: { register: vi.fn() }
 }));
 

@@ -55,7 +55,7 @@ export function DashboardOrchestrator() {
 
         setLoading(true);
         try {
-            const freshCompany = await companyService.getById(currentCompany.id) as any;
+            const freshCompany = await companyService.getById(currentCompany.id);
             const me = await userService.getMe();
 
             const currentStatus = {
@@ -102,7 +102,7 @@ export function DashboardOrchestrator() {
             setIsDownloading(true);
             toast.info("A iniciar download...");
             await documentService.downloadDocument(docId, filename);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar o arquivo.");
         } finally {
             setIsDownloading(false);

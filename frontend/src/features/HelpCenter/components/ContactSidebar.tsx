@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { CONTACT_CONFIG, APP_CONFIG } from "../../../config/app.config";
 import { Phone, Mail, MapPin, Clock, CheckCircle2, Calendar } from 'lucide-react';
 
@@ -42,8 +43,14 @@ export function ContactSidebar() {
     );
 }
 
+interface ContactItemProps {
+    icon: ComponentType<{ size?: number }>;
+    label: string;
+    value: string;
+}
+
 // Subcomponente local
-function ContactItem({ icon: Icon, label, value }: any) {
+function ContactItem({ icon: Icon, label, value }: ContactItemProps) {
     return (
         <div className="flex items-center gap-3">
             <div className="p-2 bg-blue-50 text-blue-600 rounded-lg"><Icon size={18} /></div>

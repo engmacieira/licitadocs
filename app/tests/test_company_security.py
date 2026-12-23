@@ -2,13 +2,12 @@ import pytest
 import os
 from fastapi import status
 from app.models.user_model import UserRole, UserCompanyRole
-from app.tests.conftest import generate_valid_cpf, generate_valid_cnpj
+from app.tests.conftest import generate_valid_cpf
 
 @pytest.fixture
 def admin_user(db_session):
     from app.repositories.user_repository import UserRepository
     from app.schemas.user_schemas import UserCreate
-    from app.models.user_model import UserRole
     
     email = f"admin_{os.urandom(4).hex()}@example.com"
     user_in = UserCreate(
@@ -83,7 +82,7 @@ def test_add_member_no_password_leak(client, auth_headers, test_company):
 def test_mutiny_prevention(client, test_company, test_user, db_session):
     """Teste do 'Motim': Garante que o OWNER não pode ser removido ou despromovido por outro MASTER."""
     # 1. Create a second MASTER user
-    from app.models.user_model import UserCompanyLink, UserCompanyRole
+    from app.models.user_model import UserCompanyLink
     from app.repositories.user_repository import UserRepository
     from app.schemas.user_schemas import UserCreate
     from app.core.security import create_access_token

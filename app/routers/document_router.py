@@ -3,8 +3,6 @@ Router de Gestão de Documentos (Cofre Digital).
 Controla o upload, download, listagem unificada e o catálogo de tipos de certidões.
 """
 import os
-import io
-import zipfile
 import stat
 import aiofiles
 from stream_zip import async_stream_zip, ZIP_64
@@ -30,9 +28,7 @@ from app.repositories.document_repository import DocumentRepository
 from app.repositories.message_repository import MessageRepository
 from app.schemas.message_schemas import MessageCreate
 from app.schemas.document_schemas import (
-    DocumentResponse, DocumentCategoryResponse, DocumentTypeResponse,
-    DocumentCategoryCreate, DocumentCategoryUpdate,
-    DocumentTypeCreate, DocumentTypeUpdate, DocumentUpdate
+    DocumentResponse, DocumentCategoryResponse, DocumentUpdate
 )
 
 router = APIRouter(prefix="/documents", tags=["Gestão de Documentos (Cofre)"])
@@ -201,7 +197,7 @@ async def upload_document(
             filename = file.filename
         except HTTPException:
             raise
-        except Exception as e:
+        except Exception:
             raise HTTPException(status_code=500, detail="Falha ao guardar ficheiro no disco.")
     else:
         filename = "Registo de Pendência"
@@ -259,7 +255,8 @@ async def upload_document(
             
     # 2. FLUXO: Documento Legado/Manual (Sem Type_ID)
     else:
-        if not title: title = "Documento Sem Título"
+        if not title:
+            title = "Documento Sem Título"
         try:
             doc = DocumentRepository.create_legacy(
                 db=db, title=title, filename=filename, file_path=file_path,
@@ -329,12 +326,8 @@ async def download_document(
         if str(doc.company_id) not in allowed_company_ids:
             raise HTTPException(status_code=403, detail="Acesso negado a este documento.")
 
-    # ✅ CORREÇÃO DEFENSIVA: Verifica dinamicamente em qual bucket o arquivo realmente está
-    is_client = getattr(doc, "is_client_upload", False)
-    bucket_name = "documentos-usuarios" if is_client else "cofre-digital"
-
     try:
-        # ✅ PREENCHIMENTO DO BLOCO: Gera a URL pública/assinada do Supabase utilizando o bucket dinâmico correto
+        # ✅ PREENCHIMENTO DO BLOCO: Gera a URL pública/assinada do Supabase utilizando o caminho do documento
         url = await get_file_url(doc.file_path)
         if not url:
             raise HTTPException(status_code=404, detail="Ficheiro físico não encontrado no servidor de armazenamento.")
@@ -344,7 +337,7 @@ async def download_document(
         
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=500, detail="Erro ao obter arquivo do storage remoto.")
 
 @router.get(
@@ -472,11 +465,9 @@ def delete_document(
     O ficheiro não é apagado fisicamente para manter o histórico de auditoria.
     """
     doc = db.query(Document).filter(Document.id == item_id, Document.deleted_at.is_(None)).first()
-    is_legacy = True
     
     if not doc:
         doc = db.query(Certificate).filter(Certificate.id == item_id, Certificate.deleted_at.is_(None)).first()
-        is_legacy = False
         
     if not doc:
         raise HTTPException(status_code=404, detail="Documento não encontrado no Cofre.")

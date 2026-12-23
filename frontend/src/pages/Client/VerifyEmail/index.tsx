@@ -83,7 +83,7 @@ export function VerifyEmailPage() {
             });
 
             setMessage("Um novo link foi enviado para o seu e-mail corporativo.");
-        } catch (error: any) {
+        } catch {
             toast.error("Não foi possível reenviar o link automaticamente.", {
                 id: toastId,
                 description: "Por favor, tente fazer o login ou entre em contato com o suporte."

@@ -2,7 +2,6 @@
 Router de Autenticação e Onboarding.
 Controla as rotas de cadastro complexo (Multipart Form), login JWT e utilitários de acesso.
 """
-import os
 import re
 import contextlib
 import asyncio
@@ -160,10 +159,14 @@ async def register(
 
         # Monta as tarefas para rodar TODAS AO MESMO TEMPO
         io_tasks = []
-        if social_contract: io_tasks.append(process_file_io(social_contract, "Contrato Social"))
-        if cnpj_card: io_tasks.append(process_file_io(cnpj_card, "Cartão CNPJ"))
-        if responsible_doc: io_tasks.append(process_file_io(responsible_doc, "Documento Identidade"))
-        if proxy_doc: io_tasks.append(process_file_io(proxy_doc, "Procuração"))
+        if social_contract:
+            io_tasks.append(process_file_io(social_contract, "Contrato Social"))
+        if cnpj_card:
+            io_tasks.append(process_file_io(cnpj_card, "Cartão CNPJ"))
+        if responsible_doc:
+            io_tasks.append(process_file_io(responsible_doc, "Documento Identidade"))
+        if proxy_doc:
+            io_tasks.append(process_file_io(proxy_doc, "Procuração"))
 
         # Executa o I/O de todos os arquivos paralelamente
         processed_files = await asyncio.gather(*io_tasks)
@@ -309,9 +312,12 @@ async def oauth_register(
             db.flush()
         else:
             # Se o usuário já existia (ex: convidado antes do login), apenas completamos dados vitais
-            if not user.cpf: user.cpf = onboarding_data.responsavel_cpf
-            if not user.nome: user.nome = onboarding_data.responsavel_nome
-            if not user.is_email_verified: user.is_email_verified = True
+            if not user.cpf:
+                user.cpf = onboarding_data.responsavel_cpf
+            if not user.nome:
+                user.nome = onboarding_data.responsavel_nome
+            if not user.is_email_verified:
+                user.is_email_verified = True
             db.flush()
 
         # 4. Cria Empresa
@@ -340,7 +346,8 @@ async def oauth_register(
         BUCKET_CADASTRO = "documentos-usuarios"
         
         async def process_file_io(upload_file: UploadFile, title: str):
-            if not upload_file: return None
+            if not upload_file:
+                return None
             if not upload_file.filename or not upload_file.filename.lower().endswith('.pdf'):
                 raise HTTPException(status_code=400, detail="Apenas arquivos PDF são permitidos.")
             
@@ -358,10 +365,14 @@ async def oauth_register(
                 raise ValueError(f"Falha ao salvar {title}: {str(e)}")
 
         io_tasks = []
-        if social_contract: io_tasks.append(process_file_io(social_contract, "Contrato Social"))
-        if cnpj_card: io_tasks.append(process_file_io(cnpj_card, "Cartão CNPJ"))
-        if responsible_doc: io_tasks.append(process_file_io(responsible_doc, "Documento Identidade"))
-        if proxy_doc: io_tasks.append(process_file_io(proxy_doc, "Procuração"))
+        if social_contract:
+            io_tasks.append(process_file_io(social_contract, "Contrato Social"))
+        if cnpj_card:
+            io_tasks.append(process_file_io(cnpj_card, "Cartão CNPJ"))
+        if responsible_doc:
+            io_tasks.append(process_file_io(responsible_doc, "Documento Identidade"))
+        if proxy_doc:
+            io_tasks.append(process_file_io(proxy_doc, "Procuração"))
 
         processed_files = await asyncio.gather(*io_tasks)
 
@@ -411,7 +422,8 @@ async def oauth_register(
             with contextlib.suppress(OSError):
                 delete_file(path)
         db.rollback()
-        if isinstance(e, HTTPException): raise e
+        if isinstance(e, HTTPException):
+            raise e
         raise HTTPException(status_code=500, detail=f"Erro ao processar cadastro enriquecido: {str(e)}")
 
 # ==========================================
@@ -639,12 +651,14 @@ def recover_email(data: RecoverEmailRequest, background_tasks: BackgroundTasks, 
     
     if len(doc_clean) == 11:
         user = UserRepository.get_by_cpf(db, cpf=doc_clean)
-        if user: email_encontrado = user.email
+        if user:
+            email_encontrado = user.email
             
     elif len(doc_clean) == 14:
         from app.repositories.company_repository import CompanyRepository
         company = CompanyRepository.get_by_cnpj(db, cnpj=doc_clean)
-        if company and company.owner: email_encontrado = company.owner.email
+        if company and company.owner:
+            email_encontrado = company.owner.email
             
     else:
         raise HTTPException(status_code=400, detail="Formato inválido. Envie um CPF (11) ou CNPJ (14) válido.")

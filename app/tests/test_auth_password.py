@@ -1,6 +1,3 @@
-import pytest
-from unittest.mock import patch
-from app.models.user_model import User
 
 def test_forgot_password_success(client, db_session, test_user, mock_email_service):
     """
@@ -103,7 +100,7 @@ def test_verify_email_invalid_token(client, db_session):
     """
     response = client.post("/auth/verify-email", json={"token": "token_invalido"})
     if response.status_code == 405:
-        response = client.get(f"/auth/verify-email?token=token_invalido")
+        response = client.get("/auth/verify-email?token=token_invalido")
 
     assert response.status_code in [400, 401, 422]
 

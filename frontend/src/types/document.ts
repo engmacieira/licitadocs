@@ -8,7 +8,7 @@ export interface DocumentAutomationConfigDTO {
     source_url?: string | null;
     requires_captcha: boolean;
     cron_schedule?: string | null;
-    extra_params?: Record<string, any> | null;
+    extra_params?: Record<string, unknown> | null;
 }
 
 export interface DocumentTypeDTO {
@@ -46,6 +46,7 @@ export interface DocumentDTO {
     category_name?: string;
     authentication_code?: string;
     is_client_upload?: boolean;
+    notes?: string;
 }
 
 export interface DocumentCategoryCreateDTO { name: string; slug: string; order: number; }

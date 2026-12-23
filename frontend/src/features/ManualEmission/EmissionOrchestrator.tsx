@@ -6,7 +6,7 @@ import { Building2, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 // Serviços
 import { emissionRuleService } from '../../services/emissionRuleService';
-import type { EmissionRuleDTO } from '../../types';
+import type { Company, EmissionRuleDTO } from '../../types';
 import { companyService } from '../../services/companyService';
 import { emissionRequestService } from '../../services/emissionRequestService';
 
@@ -30,7 +30,7 @@ export function EmissionOrchestrator() {
 
     // --- ESTADOS DE DADOS BASE ---
     const [rule, setRule] = useState<EmissionRuleDTO | null>(null);
-    const [companies, setCompanies] = useState<any[]>([]);
+    const [companies, setCompanies] = useState<Company[]>([]);
     const [selectedCompanyId, setSelectedCompanyId] = useState<string>(searchParams.get('companyId') || "");
     const [loading, setLoading] = useState(true);
 
@@ -56,7 +56,7 @@ export function EmissionOrchestrator() {
                 }
                 const companiesData = await companyService.getAll();
                 setCompanies(companiesData);
-            } catch (error) {
+            } catch {
                 toast.error("Erro ao carregar dados. Verifique a conexão.");
                 navigate(-1);
             } finally {
@@ -130,7 +130,7 @@ export function EmissionOrchestrator() {
             // Adiciona no topo da lista local para atualizar a interface instantaneamente
             setRequestHistory([newRecord, ...requestHistory]);
             toast.success("E-mail registado com sucesso no histórico!", { icon: <CheckCircle2 className="text-green-500" /> });
-        } catch (error) {
+        } catch {
             toast.error("Erro ao registar disparo no histórico.");
         } finally {
             setIsSendingEmail(false);
@@ -156,7 +156,7 @@ export function EmissionOrchestrator() {
             await emissionRequestService.update(id, { estimated_date: dateStr });
             setRequestHistory(prev => prev.map(item => item.id === id ? { ...item, estimatedDate: dateStr } : item));
             toast.success("Previsão salva no banco de dados.");
-        } catch (error) {
+        } catch {
             toast.error("Erro ao salvar previsão.");
         }
     };
@@ -169,7 +169,7 @@ export function EmissionOrchestrator() {
             await emissionRequestService.update(id, { status: 'completed' });
             setRequestHistory(prev => prev.map(item => item.id === id ? { ...item, status: 'completed' } : item));
             toast.success("Solicitação marcada como concluída!");
-        } catch (error) {
+        } catch {
             toast.error("Erro ao atualizar status.");
         }
     };

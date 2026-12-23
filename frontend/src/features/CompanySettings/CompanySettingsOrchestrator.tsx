@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
+import type { ComponentType } from 'react';
 import { Building2, Users, FileText, UserCircle, CheckCircle2, AlertTriangle } from 'lucide-react';
+import type { Company } from '../../types';
 
 // Contexto e Hooks
 import { useAuth } from '../../contexts/AuthContext';
@@ -26,8 +28,8 @@ export function CompanySettingsOrchestrator() {
     const { currentCompany, user } = useAuth();
     const [activeTab, setActiveTab] = useState<SettingsTab>('details');
 
-    const safeCompanyData = useMemo(() => currentCompany
-        ? { ...currentCompany, is_active: true } as any
+    const safeCompanyData = useMemo<Company | null>(() => currentCompany
+        ? { ...currentCompany, is_active: true }
         : null, [currentCompany]);
 
     // --- HOOKS DE LÓGICA ---
@@ -95,7 +97,7 @@ export function CompanySettingsOrchestrator() {
             </div>
 
             {/* Renderização Condicional dos Separadores Isolados */}
-            {activeTab === 'details' && (
+            {activeTab === 'details' && safeCompanyData && (
                 <DetailsTab
                     currentCompany={safeCompanyData}
                     companyForm={companyForm}
@@ -139,8 +141,15 @@ export function CompanySettingsOrchestrator() {
     );
 }
 
+interface TabButtonProps {
+    active: boolean;
+    onClick: () => void;
+    icon: ComponentType<{ size?: number }>;
+    label: string;
+}
+
 // Auxiliar das Tabs
-function TabButton({ active, onClick, icon: Icon, label }: any) {
+function TabButton({ active, onClick, icon: Icon, label }: TabButtonProps) {
     return (
         <button
             onClick={onClick}

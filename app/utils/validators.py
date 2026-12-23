@@ -22,14 +22,16 @@ def validar_matematica_cpf(v: str) -> str:
     # 3. Cálculo do 1º dígito verificador
     soma = sum(int(numeros[i]) * (10 - i) for i in range(9))
     resto = (soma * 10) % 11
-    if resto == 10: resto = 0
+    if resto == 10:
+        resto = 0
     if resto != int(numeros[9]):
         raise ValueError('CPF inválido (1º dígito falhou)')
 
     # 4. Cálculo do 2º dígito verificador
     soma = sum(int(numeros[i]) * (11 - i) for i in range(10))
     resto = (soma * 10) % 11
-    if resto == 10: resto = 0
+    if resto == 10:
+        resto = 0
     if resto != int(numeros[10]):
         raise ValueError('CPF inválido (2º dígito falhou)')
 

@@ -5,13 +5,14 @@ import {
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { APP_CONFIG, LEGAL_CONFIG } from '../../../config/app.config';
+import type { UserCompany } from '../../../types';
 
 /**
  * Propriedades do componente OnboardingWizard.
  * @interface OnboardingWizardProps
  */
 interface OnboardingWizardProps {
-    currentCompany: any;
+    currentCompany: Pick<UserCompany, 'razao_social'>;
     companyStatus: {
         terms: boolean;
         data: boolean;

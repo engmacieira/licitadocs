@@ -1,4 +1,5 @@
 import { Building, UserCircle, Phone, MapPin, Mail, Fingerprint, Map } from 'lucide-react';
+import type { Company } from '../../../types';
 
 /**
  * Propriedades do componente CompanyInfoCard.
@@ -6,7 +7,7 @@ import { Building, UserCircle, Phone, MapPin, Mail, Fingerprint, Map } from 'luc
  */
 interface CompanyInfoCardProps {
     /** Dados completos da empresa carregados da API. */
-    company: any;
+    company: Partial<Company>;
 }
 
 /**

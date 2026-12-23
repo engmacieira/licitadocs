@@ -2,7 +2,6 @@
 Ponto de Entrada da Aplicação (Entrypoint).
 Inicializa o FastAPI, configura Middlewares e regista as Rotas.
 """
-import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 # from apscheduler.schedulers.background import BackgroundScheduler
@@ -12,7 +11,6 @@ from app.core.config import settings
 from app.core.sentry import init_sentry
 
 # Importações de Base de Dados e Segurança
-from app.core.database import engine, Base
 
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -39,12 +37,9 @@ from app.routers import (
     payment_router
 )
 
-# Models para garantir a criação das tabelas pelo SQLAlchemy
-from app.models import certificate_model, payment_model
-from app.models.document_automation_model import DocumentAutomationConfig
-from app.services.orchestrator_service import OrchestratorService
-from anyio.lowlevel import RunVar
-from anyio import CapacityLimiter
+# Models para garantir o registro das tabelas no Base.metadata do SQLAlchemy
+from app.models import certificate_model, payment_model  # noqa: F401
+from app.models.document_automation_model import DocumentAutomationConfig  # noqa: F401
 
 ENV = settings.ENV
 

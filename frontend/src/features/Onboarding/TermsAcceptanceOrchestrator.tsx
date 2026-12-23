@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../../config/app.config';
 // Integrações
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
+import type { Company, UserCompany } from '../../types';
 
 // Componentes UI
 import { Button } from '../../components/ui/Button';
@@ -27,8 +28,9 @@ export function TermsAcceptanceOrchestrator() {
     const location = useLocation();
     const { currentCompany } = useAuth();
 
-    const companyData = currentCompany as any;
-    const companyName = companyData?.razao_social || location.state?.legalName || "Sua Empresa";
+    const companyData = currentCompany as (UserCompany & Partial<Company>) | null;
+    const locationState = location.state as { legalName?: string } | null;
+    const companyName = companyData?.razao_social || locationState?.legalName || "Sua Empresa";
 
     /** Dados consolidados para injetar nas minutas (Mock visual) */
     const documentProps = {

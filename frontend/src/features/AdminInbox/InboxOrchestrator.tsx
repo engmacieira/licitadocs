@@ -5,7 +5,7 @@ import api from '../../services/api';
 import { useUnreadCount } from '../../hooks/useUnreadCount';
 
 import { companyService } from '../../services/companyService';
-import type { Company } from '../../types';
+import type { Company, InboxMessage } from '../../types';
 
 // Subcomponentes da Feature
 import { InboxSidebar } from './components/InboxSidebar';
@@ -27,12 +27,12 @@ export function InboxOrchestrator() {
     const [companies, setCompanies] = useState<Company[]>([]);
 
     // --- ESTADOS DE TICKETS (CHAT) ---
-    const [messages, setMessages] = useState<any[]>([]);
+    const [messages, setMessages] = useState<InboxMessage[]>([]);
     const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
     const [replyText, setReplyText] = useState('');
 
     // --- ESTADOS DE AVISOS (BROADCAST) ---
-    const [alerts, setAlerts] = useState<any[]>([]);
+    const [alerts, setAlerts] = useState<InboxMessage[]>([]);
     const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
     const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
 
@@ -71,9 +71,9 @@ export function InboxOrchestrator() {
     const loadTickets = async () => {
         setIsLoading(true);
         try {
-            const { data } = await api.get('/messages/admin/all');
+            const { data } = await api.get<InboxMessage[]>('/messages/admin/all');
             setMessages(data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao carregar a caixa de entrada.");
         } finally {
             setIsLoading(false);
@@ -82,9 +82,9 @@ export function InboxOrchestrator() {
 
     const loadAlerts = async () => {
         try {
-            const { data } = await api.get('/messages/admin/alerts');
+            const { data } = await api.get<InboxMessage[]>('/messages/admin/alerts');
             setAlerts(data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao carregar o histórico de avisos.");
         }
     };
@@ -117,8 +117,8 @@ export function InboxOrchestrator() {
 
         // 4. Ordenação
         result.sort((a, b) => {
-            const dateA = new Date(a.created_at).getTime();
-            const dateB = new Date(b.created_at).getTime();
+            const dateA = new Date(a.created_at ?? '').getTime();
+            const dateB = new Date(b.created_at ?? '').getTime();
             return sortOrder === 'recent' ? dateB - dateA : dateA - dateB;
         });
 
@@ -131,7 +131,7 @@ export function InboxOrchestrator() {
     // O chat ativo inclui a mensagem original e as respostas
     const activeThread = messages
         .filter(m => m.id === selectedTicketId || m.parent_id === selectedTicketId)
-        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        .sort((a, b) => new Date(a.created_at ?? '').getTime() - new Date(b.created_at ?? '').getTime());
 
     const activeTicket = parentTickets.find(t => t.id === selectedTicketId);
     const activeAlert = alerts.find(a => a.id === selectedAlertId);
@@ -152,7 +152,7 @@ export function InboxOrchestrator() {
             setReplyText('');
             fetchUnreadCount();
             loadTickets();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao enviar resposta.");
         } finally {
             setIsSubmitting(false);
@@ -166,7 +166,7 @@ export function InboxOrchestrator() {
             toast.success("Ticket resolvido com sucesso!");
             fetchUnreadCount();
             loadTickets();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao resolver ticket.");
         }
     };

@@ -1,9 +1,8 @@
 import pytest
-import os
 from datetime import datetime
 from fastapi import HTTPException
 from app.dependencies import verify_company_access
-from app.models.user_model import User, UserCompanyLink, UserRole, UserCompanyRole
+from app.models.user_model import UserCompanyLink
 from app.core.rate_limit import get_remote_address_with_proxy
 
 def test_verify_company_access_soft_delete(db_session, test_user, test_company):
@@ -79,7 +78,6 @@ def test_swagger_visibility_production():
     Missão 4: Verificar se docs_url é None em produção.
     """
     from fastapi import FastAPI
-    import os
     
     def create_app(env):
         docs_config = {

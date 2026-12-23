@@ -1,16 +1,14 @@
-import pytest
 import os
 from fastapi import status
 from io import BytesIO
 from app.models.document_model import DocumentStatus
-from app.repositories.document_repository import DocumentRepository
 
 def test_upload_document_success(client, auth_headers, test_company):
     """Valida o Happy Path de upload de documento."""
     file_content = b"%PDF-1.5\ntest file content"
     file = ("test.pdf", BytesIO(file_content), "application/pdf")
     
-    from unittest.mock import patch, MagicMock
+    from unittest.mock import patch
     with patch("app.routers.document_router.save_upload_file") as mock_save:
         async def mock_coro(*args, **kwargs):
             return ("vault/test.pdf", 1024)
@@ -237,7 +235,6 @@ def test_document_multi_tenant_security(client, db_session, test_user):
     from app.core.security import create_access_token
     from app.models.company_model import Company
     from app.models.document_model import Document
-    import os
     
     # 1. Cria outra empresa e um documento nela
     other_company = Company(cnpj="99999999000199", razao_social="Outra", owner_id=test_user.id)

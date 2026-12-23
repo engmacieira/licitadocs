@@ -6,3 +6,4 @@ export * from './stats';
 export * from './emission';
 export * from './pncpLead';
 export * from './payment';
+export * from './message';

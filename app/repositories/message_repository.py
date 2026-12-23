@@ -108,7 +108,7 @@ class MessageRepository(BaseRepository[Message]):
             from app.models.user_model import UserRole
             from app.models.user_model import User
             return cls.get_active_query(db).join(User, cls.model.sender_id == User.id).filter(
-                cls.model.is_read == False,
+                cls.model.is_read.is_(False),
                 User.role == UserRole.CLIENT.value,
                 cls.model.message_type != "system"
             ).count()
@@ -124,7 +124,7 @@ class MessageRepository(BaseRepository[Message]):
             from sqlalchemy import or_
             return cls.get_active_query(db).outerjoin(User, cls.model.sender_id == User.id).filter(
                 cls.model.company_id == company_id,
-                cls.model.is_read == False,
+                cls.model.is_read.is_(False),
                 or_(
                     cls.model.message_type == "system",
                     User.role == UserRole.ADMIN.value
@@ -138,7 +138,6 @@ class MessageRepository(BaseRepository[Message]):
         """Marca como lidas as mensagens de um ticket, dependendo do leitor."""
         try:
             from app.models.user_model import UserRole
-            from app.models.user_model import User
             import datetime
 
             thread = cls.get_active_query(db).filter(

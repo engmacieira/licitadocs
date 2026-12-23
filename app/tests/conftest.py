@@ -136,7 +136,7 @@ def test_company(db_session, test_user):
     """Cria uma empresa base vinculada ao test_user."""
     from app.repositories.company_repository import CompanyRepository
     from app.schemas.company_schemas import CompanyCreate
-    from app.models.user_model import UserCompanyLink, UserCompanyRole
+    from app.models.user_model import UserCompanyRole
     
     company_in = CompanyCreate(
         razao_social="Test Company LTDA",

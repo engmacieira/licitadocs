@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { X, Send, Megaphone, AlertTriangle, Building2 } from 'lucide-react';
 
 import api from '../../../services/api';
+import type { Company } from '../../../types';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 
@@ -25,24 +26,24 @@ export function NewBroadcastModal({ isOpen, onClose, onSuccess }: NewBroadcastMo
     const [content, setContent] = useState('');
     const [sendToAll, setSendToAll] = useState(true);
 
-    const [companies, setCompanies] = useState<any[]>([]);
+    const [companies, setCompanies] = useState<Company[]>([]);
     const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
-        if (isOpen && !sendToAll && companies.length === 0) {
-            loadCompanies();
-        }
-    }, [isOpen, sendToAll]);
-
-    const loadCompanies = async () => {
-        try {
-            const response = await api.get('/companies');
-            setCompanies(response.data);
-        } catch (error) {
-            toast.error("Erro ao carregar a lista de empresas.");
-        }
-    };
+        if (!isOpen || sendToAll || companies.length > 0) return;
+        let active = true;
+        api.get<Company[]>('/companies')
+            .then((response) => {
+                if (active) setCompanies(response.data);
+            })
+            .catch(() => {
+                toast.error("Erro ao carregar a lista de empresas.");
+            });
+        return () => {
+            active = false;
+        };
+    }, [isOpen, sendToAll, companies.length]);
 
     const toggleCompanySelection = (id: string) => {
         setSelectedCompanyIds(prev =>
@@ -85,7 +86,7 @@ export function NewBroadcastModal({ isOpen, onClose, onSuccess }: NewBroadcastMo
 
             onSuccess();
             onClose();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao enviar o aviso.", { id: toastId });
         } finally {
             setIsSubmitting(false);

@@ -11,3 +11,20 @@ from .emission_rule_model import EmissionRule
 from .emission_request_model import EmissionRequest
 from .ai_usage_model import AIUsage
 from .pncp_lead_model import PncpLead
+
+__all__ = [
+    "AuditLog",
+    "User",
+    "UserCompanyLink",
+    "Company",
+    "Document",
+    "DocumentCategory",
+    "DocumentType",
+    "DocumentAutomationConfig",
+    "Certificate",
+    "Message",
+    "EmissionRule",
+    "EmissionRequest",
+    "AIUsage",
+    "PncpLead",
+]

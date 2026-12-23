@@ -1,7 +1,5 @@
 from sqlalchemy import Column, String, DateTime, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.ext.declarative import declared_attr
-from sqlalchemy.orm import declarative_mixin
 import uuid
 
 from app.core.database import Base

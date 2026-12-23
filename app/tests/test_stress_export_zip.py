@@ -1,6 +1,5 @@
 import os
 import pytest
-import asyncio
 import httpx
 import logging
 from unittest.mock import patch
@@ -80,7 +79,8 @@ async def test_export_zip_race_condition_deletion_isolated(auth_headers, test_co
         async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=auth_headers) as client:
             async with client.stream("GET", f"/documents/export/zip?company_id={test_company.id}") as response:
                 status = response.status_code
-                async for _ in response.aiter_bytes(): pass
+                async for _ in response.aiter_bytes():
+                    pass
                 
             logging.info(f"Race condition status: {status}")
             assert status == 200, "A API deveria ignorar o erro físico e entregar o ZIP com 200!"

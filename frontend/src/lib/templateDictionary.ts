@@ -1,9 +1,16 @@
 // src/utils/templateDictionary.ts
 import { type CompanyDocData } from '../types';
 
+export interface TemplateExtraData {
+    clientName?: string;
+    clientCnpj?: string;
+    serviceType?: string;
+    serviceDescription?: string;
+}
+
 export interface TemplateContent {
     title: string;
-    buildBody: (data: CompanyDocData, extra?: any) => string[];
+    buildBody: (data: CompanyDocData, extra?: TemplateExtraData) => string[];
 }
 
 export const templateDictionary: Record<string, TemplateContent> = {

@@ -3,12 +3,14 @@ Núcleo de Segurança e Autenticação.
 Adaptado para o ecossistema Supabase Auth.
 """
 
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 from jose import jwt
+from passlib.context import CryptContext
 from app.core.config import settings
 
 # Mantemos as funções de hash para casos de legado ou senhas de sistema internas,
 # mas o fluxo principal agora é via Supabase Auth (JWT).
-from passlib.context import CryptContext
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -19,9 +21,6 @@ def get_password_hash(password: str) -> str:
 
 # create_access_token agora é opcional, pois o Supabase Auth gera os tokens.
 # Mantemos para compatibilidade com rotas que ainda geram tokens internos (ex: reset senha).
-from datetime import datetime, timedelta, timezone
-from typing import Optional
-
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
     if expires_delta:

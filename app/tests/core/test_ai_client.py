@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, patch
-from app.core.ai_client import AIClient, ai_client
+from app.core.ai_client import AIClient
 from app.core.config import settings
 
 

@@ -1,5 +1,6 @@
 import { Building2, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import type { Company } from '../../../types';
 
 /**
  * Propriedades do componente CompanyHeader.
@@ -7,7 +8,7 @@ import { Button } from '../../../components/ui/Button';
  */
 interface CompanyHeaderProps {
     /** Dados completos da empresa carregados da API. */
-    company: any;
+    company: Partial<Company>;
     /** Função acionada ao clicar no botão de aprovar empresa. */
     onApprove: () => void;
     /** Estado de carregamento do botão de aprovação. */
