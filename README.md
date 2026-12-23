@@ -1,61 +1,266 @@
-# 🤖 LicitaDocs: Cofre Digital Inteligente
+# 🤖 LicitaDocs
 
-> Sistema de alta performance para gestão de documentos de licitação, unificando inteligência artificial, segurança relacional e uma experiência de usuário fluida. Este é um repositório privado focado na excelência operacional para o mercado público brasileiro.
-
----
-
-## 📍 Visão Geral
-O LicitaDocs é um ecossistema SaaS projetado para automatizar a gestão de documentos e certidões necessárias para processos licitatórios. O sistema atua como um **Cofre Digital (Vault)**, capturando, organizando e monitorando a validade de documentos fiscais e técnicos, permitindo que empresas mantenham sua conformidade de forma autônoma e inteligente.
-
-## 🛠️ Stack Tecnológica
-
-### Backend (A Fundação)
-- **Linguagem:** Python 3.10+
-- **Framework:** FastAPI (Alta performance e tipagem forte)
-- **Banco de Dados:** PostgreSQL (Single Source of Truth)
-- **ORM:** SQLAlchemy com migrações via Alembic.
-- **Segurança:** Autenticação JWT e RBAC (Admin/Client).
-
-### Frontend (A Experiência)
-- **Tecnologias:** React (Vite) + TypeScript.
-- **Estilização:** TailwindCSS para design moderno e responsivo.
-- **Gerenciamento de Estado:** Hooks customizados e extração de lógica de negócio de componentes (Pattern: Orchestrator/Feature).
+> Plataforma SaaS B2B/Concierge para gestão documental, habilitação licitatória, automação de certidões, consultoria com Inteligência Artificial e prospecção ativa via PNCP para o mercado público brasileiro.
 
 ---
 
-## 🚀 Fluxo de Desenvolvimento (MCP & Linear)
+## 📍 Visão Geral e Proposta de Valor
 
-Este projeto utiliza um fluxo de desenvolvimento moderno orquestrado via **MCP (Model Context Protocol)** e **Linear**.
+O **LicitaDocs** centraliza e automatiza a conformidade documental de empresas que participam de licitações públicas no Brasil. Evoluindo de um **Cofre Digital (Vault)** para um ecossistema completo de operação e inteligência comercial, a plataforma resolve três dores centrais:
 
-### 1. Gestão de Tarefas (Linear)
-Todo o trabalho é rastreado no workspace do Linear. As issues são organizadas por Sprints (Milestones) e Epics.
-- **Sprint Atual:** Consulte o Milestone ativo no Linear.
-- **ID da Issue:** Sempre utilize o ID da issue (ex: `LIC-123`) para referenciar seu trabalho.
-
-### 2. Regras de Código (AGENTS.md)
-O desenvolvimento é estritamente guiado pelas diretrizes contidas no arquivo `AGENTS.md`. É **obrigatório** seguir o protocolo de tolerância zero para adivinhação e as regras arquiteturais descritas.
-
-### 3. Convenção de Commits
-Todo commit realizado deve obrigatoriamente conter a tag da issue correspondente e o prefixo do agente AI, seguindo o padrão:
-`🤖 AI (Jules): type(scope): [LIC-X] descrição curta`
-
-Exemplo:
-`🤖 AI (Jules): feat(auth): [LIC-42] implementa recuperação de senha via SES`
+1. **Conformidade Contínua (Cliente):** Organização centralizada de certidões e documentos societários, monitoramento de validades, exportação de kit completo em `.zip` e geração de declarações personalizadas (`.doc` e `.pdf`).
+2. **Operação Concierge & Automação (Backoffice):** Gestão multi-tenant de empresas clientes, fila de solicitações e diretórios de emissão (Nacional, Estadual e Municipal), além de motor de crawlers para captura automatizada de certidões.
+3. **Inteligência Aplicada & Prospecção (IA + PNCP):** Assistente virtual com RAG (*Retrieval-Augmented Generation*) focado no cofre da empresa e módulo administrativo de captação e abordagem de leads do **Portal Nacional de Contratações Públicas (PNCP)** com controle anti-SPAM.
 
 ---
 
-## 📦 Estrutura do Ecossistema
+## 🛠️ Arquitetura e Stack Tecnológica
+
+O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (Frontend), com **PostgreSQL obrigatório em todos os ambientes** (desenvolvimento, testes e produção).
+
+### Backend (`app/`)
+* **Linguagem & Framework:** Python 3.12 (gerenciado com `uv`), FastAPI (`0.128.0`), Uvicorn e AnyIO.
+* **Padrão Arquitetural:** MVC / Repository (`routers/` → `services/` → `repositories/` → `models/` + `schemas/`).
+* **Banco de Dados & Migrações:** PostgreSQL 15+, SQLAlchemy (`2.0.45`) com *connection pool* configurado e *Soft Delete* (`SoftDeleteMixin`), Alembic (`1.18.3`) e integração com Supabase (`supabase`, `postgrest`, `storage3`).
+* **Segurança & Middlewares:**
+  * Autenticação JWT (`python-jose`, `PyJWT`, `bcrypt`/`passlib`) e RBAC (`admin` / `client`) com Multi-Tenancy (`MASTER` / `VIEWER`).
+  * Rate Limiting global/por rota (`slowapi`).
+  * Limite de tamanho de payload em uploads (`PayloadSizeLimitMiddleware` com máximo de 20 MB).
+  * Trilha de auditoria sistêmica (`AuditMiddleware`) e rastreamento por `X-Request-ID` (`asgi-correlation-id`).
+  * Documentação Swagger/ReDoc ocultada automaticamente quando `ENV=production`.
+* **Automação & Crawlers:** Motor baseado em *Strategy Pattern* (`CrawlerFactory` e `BaseCrawler`) com `httpx` e `playwright` para emissão/consulta (`CartaoCNPJCrawler`, `FGTSCrawlerV1`, `TSTCrawlerV1`) e orquestração em `OrchestratorService` (APScheduler desativado/comentado no `main.py` atual; detalhes em [docs/architecture.md](docs/architecture.md)).
+* **Inteligência Artificial:** SDK oficial do Google Gemini (`google-genai`, modelo `gemini-2.0-flash`) em `AIClient` + `AIService`, utilizando RAG sobre os documentos unificados do tenant e controle de cota diária (`DAILY_TOKEN_LIMIT = 30000`) via `AIQuotaRepository`.
+* **Observabilidade & Mensageria:** Sentry (`sentry-sdk`), `structlog`, envio de e-mails transacionais (`EmailService` via **Resend**, usando a chave legada `SMTP_PASSWORD`) e integração assíncrona com a API pública do PNCP (`PncpService`).
+
+### Frontend (`frontend/`)
+* **Core:** React 19 (`19.2.0`), TypeScript (`~5.9.3`), Vite (`7.2.4`).
+* **Estilização & UI:** Tailwind CSS v4 (`@tailwindcss/vite`), Lucide React (`lucide-react`), Sonner (`sonner` para notificações).
+* **Formulários, Roteamento & Dados:** React Router DOM (`^7.12.0`) com *lazy loading* de páginas, React Hook Form + Zod (`zod`), Axios (`axios`), `@supabase/supabase-js`.
+* **Geração de Documentos & Analytics:** `@react-pdf/renderer`, `docx`, `file-saver`, `dompurify`, `posthog-js`, `@sentry/react`.
+* **Padrão Arquitetural:** Orchestrator/Feature (`src/pages/` → `src/features/` → `src/services/` + `src/hooks/` + `src/types/`).
+* **Testes:** Vitest (`^4.0.18`), React Testing Library e `jsdom`.
+
+### Infraestrutura & CI/CD
+* **Containers:** `Dockerfile` (Python `3.12-slim` + `uv` + Uvicorn) e `frontend/Dockerfile` (*multi-stage build* Node 22 Alpine → Nginx Alpine com [frontend/nginx.conf](frontend/nginx.conf) configurado para fallback SPA `try_files`).
+* **Orquestração Local (Opcional):** `docker-compose.yml` (PostgreSQL 15 local) e `docker-compose.test.yml` (PostgreSQL 15 em `tmpfs` para testes rápidos).
+* **Pipeline CI:** GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) executando testes em paralelo com `uv` (*matrix sharding*: 4 shards para `pytest` no backend com serviço `postgres:15` e 3 shards para `vitest` no frontend) em pushes de branches de trabalho e PRs para `main` e `develop`.
+
+#### Serviços e Infraestrutura Gerenciada
+
+| Serviço | Papel na Stack |
+| :--- | :--- |
+| **Render** | Hospedagem do Backend FastAPI (`prd`, via `Dockerfile` + `uv`) |
+| **Vercel** | Build e deploy contínuo do Frontend React/Vite (`prd`) |
+| **Supabase** | PostgreSQL oficial de produção (`prd`) + Storage privado (`documentos-usuarios`, `cofre-digital`) |
+| **Neon** | PostgreSQL serverless exclusivo para desenvolvimento local e testes (`dev`) |
+| **Doppler** | Cofre e injeção de variáveis de ambiente (projeto `licitadocs`: `dev` → Neon, `prd` → Supabase) |
+| **Bitwarden** | Cofre de senhas da equipe (e-mails donos das contas, logins, chaves mestras e recovery codes — fora do Git) |
+| **Resend** | E-mail transacional (`EmailService`, mantendo a chave legada `SMTP_PASSWORD`) |
+| **Cloudflare** | DNS e segurança do domínio `licitadocs.com.br` |
+| **Zoho Mail** | E-mail corporativo e caixas de entrada administrativas |
+| **Sentry** | Monitoramento de erros em tempo real (backend e frontend) |
+
+---
+
+## 🧩 Principais Módulos e Funcionalidades
+
+### 1. Área do Cliente & Multi-Tenancy
+* **Onboarding & Autenticação:** Cadastro completo, login, OAuth (Google/Azure via configuração), recuperação de senha, recuperação de e-mail por documento, verificação de e-mail, assinatura digital de contrato/procuração (`/contract-sign`, `/signature`) e checkout/pagamento (`/payment`).
+* **Dashboard & Governança:** Funil de onboarding, gestão da empresa e equipe (`/company-settings`) com papéis corporativos (`MASTER` / `VIEWER`).
+* **Modelos de Declarações (`/document-templates`):** Geração de documentos e declarações personalizadas com dados e logo da empresa, com exportação em `.doc` e `.pdf`.
+* **Central de Ajuda (`/help-center`):** Comunicação direta com a equipe operacional via sistema de mensagens/tickets.
+
+### 2. Cofre Digital & Emissão Automatizada
+* **Gestão de Documentos (`/documents`):** Upload seguro, listagem unificada por categoria, visualização/download protegido contra IDOR/BOLA, versionamento e *Soft Delete*.
+* **Exportação em Lote:** Geração em streaming de arquivo `.zip` (`stream-zip`) com os documentos válidos da empresa.
+* **Diretórios & Fila de Emissão (`/emission-rules`):** Cadastro de regras e links de emissão por abrangência (Nacional, Estadual, Municipal) e fila de solicitações para emissão manual ou assistida.
+* **Motor de Crawlers (`app/services/crawlers/`):** Estratégias modulares implementadas para Cartão CNPJ, FGTS e CNDT/TST.
+
+### 3. Consultor IA (AI Concierge)
+* **Chat Contextualizado (`ai_router.py`):** Responde dúvidas sobre a situação documental e de habilitação da empresa consultando em tempo real o status dos documentos no cofre (RAG).
+* **Proteção contra Abuso:** Bloqueio automático ao atingir o limite diário de tokens por empresa (`AIQuotaRepository`).
+
+### 4. Backoffice Administrativo (`/admin/*`)
+* **Gestão Global:** Dashboard administrativo (`/admin/dashboard`), lista e detalhes de empresas (`/admin/companies`, `/admin/companies/:id`) com moderação de status e avisos.
+* **Operação Documental:** Upload administrativo para clientes (`/admin/upload`), monitor de validades (`/admin/validity-monitor`), gestão de regras de emissão (`/admin/emission-rules`), emissão manual (`/admin/manual-emission/:ruleId`) e catálogo de tipos/categorias (`/admin/settings`).
+* **Inbox Bilateral (`/admin/inbox`):** Central de atendimento para tickets e alertas entre clientes e administradores.
+
+### 5. Prospecção PNCP & Controle Anti-SPAM (`/admin/leads`)
+* **Captura & Sincronização (`pncp_lead_router.py` + `PncpService`):** Consulta assíncrona à API pública do PNCP por UF, modalidade e janela retroativa de dias, realizando *upsert* seguro de fornecedores (`PncpLead`).
+* **CRM & Anti-SPAM:** Filtragem por texto, UF e status de elegibilidade (`all`, `ready`, `cooldown`, `never_contacted`), registro de contatos e janela de *cooldown* configurável (`cooldown_days`, padrão de 7 dias) para evitar abordagens repetitivas.
+
+### 6. Auditoria & Segurança
+* **Trilha de Auditoria (`/admin/audit-logs`):** Registro sistêmico via `AuditMiddleware` e `AuditLog` de ações críticas de negócio e requisições.
+* **Integridade:** Validação matemática de CPF/CNPJ no backend e frontend, além de cabeçalhos de correlação (`X-Request-ID`).
+
+---
+
+## 📦 Estrutura do Projeto
 
 ```text
-├── app/                # Backend (FastAPI)
-│   ├── core/           # Configurações, Segurança e Database Setup
-│   ├── models/         # Entidades SQLAlchemy
-│   ├── repositories/   # Lógica de persistência (Data Access)
-│   ├── services/       # Regras de Negócio e Integrações (E-mail, PNCP)
-│   └── routers/        # Endpoints da API (Auth, Vault, Admin, AI)
-├── frontend/           # Frontend (React)
-└── docs/               # Histórico de Sprints e Planejamento Estratégico
+licitadocs/
+├── .github/workflows/
+│   └── ci.yml                      # Pipeline CI (Pytest em 4 shards + Vitest em 3 shards)
+├── alembic/                        # Scripts e versões de migração do banco (Alembic)
+├── app/                            # Backend FastAPI
+│   ├── core/                       # Config (pydantic-settings), Database, AI Client, Rate Limit, Segurança
+│   ├── middlewares/                # AuditMiddleware (trilha de auditoria sistêmica)
+│   ├── models/                     # Entidades SQLAlchemy (Company, User, Document, Certificate, PncpLead, etc.)
+│   ├── repositories/               # Camada de acesso a dados (BaseRepository e repositórios de domínio)
+│   ├── routers/                    # Endpoints REST (auth, user, company, document, dashboard, message, emission_rule, ai, admin, pncp_lead)
+│   ├── schemas/                    # Contratos Pydantic (validação e serialização)
+│   ├── scripts/                    # Utilitários operacionais internos
+│   ├── services/                   # Regras de negócio (AI, Email, Orchestrator, PNCP) e crawlers/
+│   ├── templates/                  # Templates de documentos/e-mails
+│   ├── tests/                      # Suíte de testes Pytest (unitários, integração e stress)
+│   ├── utils/                      # Helpers (arquivos, validações, etc.)
+│   ├── dependencies.py             # Injeção de dependências, auth JWT e RBAC
+│   └── main.py                     # Entrypoint FastAPI, middlewares e registro de routers
+├── docs/                           # Documentação técnica ativa (Docs-as-Code)
+│   ├── adr/                        # Architecture Decision Records (ADRs)
+│   ├── runbooks/                   # Runbooks operacionais (deploy, migrations, rotação)
+│   ├── architecture.md             # Arquitetura técnica, camadas, integrações e regras imutáveis
+│   ├── domain.md                   # Regras de negócio, entidades, RBAC e user stories ativas
+│   └── historico/                  # Arquivo histórico (sprints, releases legadas e docs arquivados)
+├── legal/                          # Documentos jurídicos (Contrato, Procuração, Termo de Aceite)
+├── templates/                      # Minutas e modelos operacionais de comunicação
+├── frontend/                       # Frontend React + TypeScript + Vite
+│   ├── src/
+│   │   ├── components/             # Componentes compartilhados e layouts (MainLayout, PublicLayout, ProtectedRoute)
+│   │   ├── config/                 # Configurações da aplicação (app.config.ts)
+│   │   ├── contexts/               # Contextos React (AuthContext)
+│   │   ├── features/               # Módulos por domínio (Orchestrators, hooks e UI específica)
+│   │   ├── hooks/                  # Hooks globais reutilizáveis
+│   │   ├── lib/                    # Configurações de bibliotecas externas
+│   │   ├── pages/                  # Páginas públicas, Client/ e Admin/
+│   │   ├── schemas/                # Schemas Zod de validação
+│   │   ├── services/               # Clientes HTTP (Axios) por domínio
+│   │   ├── test/                   # Setup de testes Vitest
+│   │   ├── types/                  # Interfaces e tipos centralizados (Single Source of Truth)
+│   │   ├── utils/                  # Utilitários de formatação e validação
+│   │   └── App.tsx                 # Roteamento principal e lazy loading
+│   ├── Dockerfile                  # Build multi-stage (Node 22 + Nginx Alpine)
+│   ├── nginx.conf                  # Configuração SPA e cache de estáticos
+│   ├── package.json                # Scripts e dependências do frontend
+│   └── README.md                   # Guia complementar específico do frontend
+├── scripts/                        # Scripts de seed (reset_and_seed.py, seed_document_types.py)
+├── .env.example                    # Catálogo de referência das variáveis (valores reais no Doppler)
+├── .python-version                 # Versão Python fixada (3.12) para uv
+├── AGENTS.md                       # Diretrizes arquiteturais e operacionais para agentes
+├── CHANGELOG.md                    # Histórico oficial de versões (Keep a Changelog)
+├── CONTRIBUTING.md                 # Fluxo de branches, commits e checklist de PR
+├── alembic.ini                     # Configuração do Alembic
+├── docker-compose.yml              # Banco PostgreSQL 15 local (porta 5433)
+├── docker-compose.test.yml         # Banco PostgreSQL 15 em tmpfs para testes (porta 5435)
+├── Dockerfile                      # Imagem Docker do Backend FastAPI (Python 3.12 + uv)
+├── pyproject.toml                  # Dependências Python (produção + dev) e configuração do Pytest
+└── uv.lock                         # Lockfile determinístico gerenciado pelo uv
 ```
 
 ---
-**Desenvolvido com ❤️ pela Equipe LicitaDocs.**
+
+## ⚙️ Setup Local, Variáveis de Ambiente e Operação
+
+> **Única fonte de verdade:** este `README.md` centraliza todo o fluxo de setup e operação local do projeto. **Não use `pip install` nem crie arquivos `.env` manualmente** — o ambiente Python é gerenciado exclusivamente via **`uv`** e os segredos/variáveis são injetados em tempo de execução via **Doppler**.
+
+### 1. Pré-requisitos
+* **`uv`** (gerenciador de ambiente e pacotes Python — instala e utiliza automaticamente **Python 3.12** conforme [.python-version](.python-version))
+* **`doppler` CLI** (gestão de segredos e variáveis de ambiente — projeto `licitadocs`, dois ambientes principais: `dev` no **Neon** e `prd` no **Supabase**)
+* **Node.js** (`20+` e `npm`)
+* *(Opcional)* **Docker & Docker Compose**, caso deseje subir PostgreSQL local em container.
+
+### 2. Setup em Máquina Nova (Notebook Pessoal ou PC sem Docker)
+Na raiz do repositório:
+
+```bash
+# 1. Atualizar o código
+git pull
+
+# 2. Sincronizar ambiente virtual (.venv) e dependências Python (produção + dev)
+uv sync
+
+# 3. Autenticar no Doppler e vincular este diretório ao projeto
+doppler login
+doppler setup
+# Quando solicitado, selecione:
+#   Projeto: licitadocs
+#   Config:  dev
+```
+
+### 3. Comandos do Dia a Dia
+
+#### A. Backend (API FastAPI)
+```bash
+doppler run -- uv run uvicorn app.main:app --reload
+```
+*Health check:* `http://localhost:8000/` (Swagger em `/docs` quando `ENV != production`).
+
+#### B. Migrações de Banco de Dados (Alembic)
+```bash
+# Aplicar todas as migrações pendentes
+doppler run -- uv run alembic upgrade head
+
+# Verificar head atual
+doppler run -- uv run alembic heads
+```
+
+#### C. Testes Backend (`pytest`)
+```bash
+doppler run -- uv run pytest
+```
+> No CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), a execução é distribuída com `pytest-split` (`uv run pytest --splits 4 --group <1..4>`). Caso queira rodar contra um PostgreSQL de testes local em Docker (`tmpfs` na porta `5435`), utilize `docker compose -f docker-compose.test.yml up -d`.
+
+#### D. Frontend (React + Vite)
+Consulte também o guia complementar em [frontend/README.md](frontend/README.md):
+```bash
+cd frontend && npm install && npm run dev
+```
+A interface estará disponível em `http://localhost:5173`.
+
+**Checks e testes do Frontend** (a partir de `frontend/`):
+```bash
+npm run test        # Testes unitários e de componentes (Vitest)
+npm run coverage    # Cobertura de testes
+npm run type-check  # Checagem de tipos TypeScript
+npm run lint        # Lint (ESLint)
+npm run build       # Build de produção
+```
+
+#### E. Docker Compose (Opcional — PostgreSQL Local)
+```bash
+# PostgreSQL 15 local na porta 5433 (docker-compose.yml)
+docker compose up -d
+```
+
+### 4. Referência de Variáveis de Ambiente (Doppler)
+O projeto utiliza **dois ambientes principais no Doppler** (projeto `licitadocs`):
+* **`dev`** → Banco **Neon** (desenvolvimento local e testes)
+* **`prd`** → Banco **Supabase** (produção)
+
+O arquivo [.env.example](.env.example) existe apenas como catálogo de documentação das chaves ativas utilizadas pela aplicação:
+
+| Categoria | Variáveis Ativas |
+| :--- | :--- |
+| **Ambiente & Infra** | `ENV` (`development`, `test`, `production`), `FRONTEND_URL`, `CORS_ORIGINS`, `ALLOWED_EXTENSIONS` |
+| **Banco de Dados & Storage** | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY` |
+| **Segurança & Auth (JWT/OAuth)** | `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `RESET_TOKEN_EXPIRE_MINUTES`, `SUPABASE_JWT_SECRET` |
+| **IA & Observabilidade** | `GOOGLE_API_KEY`, `SENTRY_DSN` |
+| **E-mail Transacional (Resend)** | `EMAILS_FROM_NAME`, `SMTP_PASSWORD` *(API Key do Resend)*, `EMAILS_FROM_EMAIL`, `ADMIN_EMAIL_NOTIFICATIONS` |
+| **WhatsApp & Alertas (Evolution API)** | `WHATSAPP_ENABLED`, `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `WHATSAPP_INSTANCE`, `WHATSAPP_TIMEOUT_SECONDS`, `DOCUMENT_EXPIRATION_ALERT_DAYS` |
+| **Pagamentos (Infinite Pay)** | `INFINITEPAY_ENABLED`, `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY`, `INFINITEPAY_WEBHOOK_SECRET`, `INFINITEPAY_API_URL`, `INFINITEPAY_WEBHOOK_URL`, `INFINITEPAY_REDIRECT_URL`, `INFINITEPAY_TIMEOUT_SECONDS` |
+| **Frontend (Vite) & E2E** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, `VITE_COMING_SOON_MODE`, `VITE_PUBLIC_POSTHOG_KEY`, `VITE_PUBLIC_POSTHOG_HOST`, `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_SKIP_WEBSERVER` |
+
+---
+
+## 📚 Mapa da Documentação e Governança
+
+1. **Contribuição e PRs:** Leia [CONTRIBUTING.md](CONTRIBUTING.md) para fluxo de branches, Conventional Commits e checklist obrigatório de PR.
+2. **Histórico de Versões:** Acompanhe entregas e mudanças em [CHANGELOG.md](CHANGELOG.md) (releases anteriores até `v2.1.0` arquivadas em `docs/historico/releases/`).
+3. **Arquitetura e Regras Técnicas:** Consulte [docs/architecture.md](docs/architecture.md) e [AGENTS.md](AGENTS.md) (Zero Guessing Policy e PostgreSQL obrigatório).
+4. **Domínio e Regras de Negócio:** Consulte [docs/domain.md](docs/domain.md).
+5. **Decisões Arquiteturais (ADRs):** Consulte [docs/adr/](docs/adr/) ([ADR-0001: uv](docs/adr/0001-uv-package-manager.md), [ADR-0002: Doppler](docs/adr/0002-doppler-secrets.md)).
+6. **Operação e Deploy (Runbooks):** Consulte [docs/runbooks/deploy-and-migrations.md](docs/runbooks/deploy-and-migrations.md).
+7. **Grafo de Arquitetura (Graphify):** Após alterações estruturais no código, atualize o grafo de conhecimento local executando `graphify update .` (instalação única via `uv tool install --python 3.12 graphifyy`).
+
+---
+**LicitaDocs** — Repositório privado.

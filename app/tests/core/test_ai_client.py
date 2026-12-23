@@ -1,6 +1,13 @@
 import pytest
 from unittest.mock import MagicMock, patch
 from app.core.ai_client import AIClient, ai_client
+from app.core.config import settings
+
+
+@pytest.fixture(autouse=True)
+def _enable_ai_in_unit_tests(monkeypatch):
+    monkeypatch.setattr(settings, "ENV", "development")
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", "test-fake-key")
 
 @patch("app.core.ai_client.genai.Client")
 def test_generate_chat_response_happy_path(mock_genai_class):
@@ -61,8 +68,8 @@ def test_generate_chat_response_empty_ai_response(mock_genai_class):
 @patch("app.core.ai_client.genai.Client")
 def test_generate_chat_response_client_not_configured(mock_genai_class):
     """Error Handling: Verify behavior when client is not initialized (no API Key)."""
-    # Force client to be None by masking environment variable
-    with patch("os.getenv", return_value=None):
+    # Force client to be None by masking GOOGLE_API_KEY in settings
+    with patch.object(settings, "GOOGLE_API_KEY", None):
         test_client_instance = AIClient()
         assert test_client_instance.client is None
     

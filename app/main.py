@@ -34,40 +34,43 @@ from app.routers import (
     dashboard_router,
     company_router,
     message_router,
-    emission_rule_router
+    emission_rule_router,
+    pncp_lead_router,
+    payment_router
 )
 
 # Models para garantir a criação das tabelas pelo SQLAlchemy
-from app.models import certificate_model
+from app.models import certificate_model, payment_model
 from app.models.document_automation_model import DocumentAutomationConfig
 from app.services.orchestrator_service import OrchestratorService
 from anyio.lowlevel import RunVar
 from anyio import CapacityLimiter
 
-ENV = os.getenv("ENV", "development").lower()
+ENV = settings.ENV
 
 # ==========================================
 # INICIALIZAÇÃO DO SENTRY
 # ==========================================
-# Só inicia se a DSN estiver preenchida no .env, evitando erros em desenvolvimento local se você não quiser usar.
-if settings.SENTRY_DSN:
+# Só inicia se a DSN estiver preenchida e fora do ambiente de testes.
+if settings.SENTRY_DSN and ENV != "test":
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
         environment=ENV,
         # Performance Monitoring
-        traces_sample_rate=1.0, # Captura 100% das transações.
+        traces_sample_rate=0.2 if ENV == "production" else 1.0,
         # Profiling (Opcional, mede gargalos de CPU no código Python)
-        profiles_sample_rate=1.0,
+        profiles_sample_rate=0.2 if ENV == "production" else 1.0,
     )
     print("✅ Sentry SDK inicializado com sucesso!")
 
-# Missão 4: Ocultar o Swagger em Produção
+# Missão 4: Ocultar o Swagger e OpenAPI JSON em Produção
 docs_config = {
     "docs_url": "/docs" if ENV != "production" else None,
     "redoc_url": "/redoc" if ENV != "production" else None,
+    "openapi_url": "/openapi.json" if ENV != "production" else None,
 }
 
-API_VERSION = "2.0.4"
+API_VERSION = "2.1.0"
 
 app = FastAPI(
     title="LicitaDoc API",
@@ -134,19 +137,23 @@ def stop_scheduler():
 # 🌐 MIDDLEWARES (CORS Dinâmico)
 # ==========================================
 
-# Missão 3: CORS configurável via Variável de Ambiente
-cors_origins_str = os.getenv("CORS_ORIGINS", "")
-if cors_origins_str:
-    origins = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
-else:
-    # Fallback seguro para desenvolvimento
+# Missão 3: CORS configurável via Variável de Ambiente (via Settings)
+cors_origins_str = (settings.CORS_ORIGINS or "").strip()
+origins = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
+
+if ENV == "production":
+    if not origins:
+        raise RuntimeError("CORS_ORIGINS não pode estar vazio em produção.")
+    for origin in origins:
+        lower_origin = origin.lower()
+        if lower_origin == "*" or "localhost" in lower_origin or "127.0.0.1" in lower_origin:
+            raise RuntimeError(f"Origem CORS inválida para produção: {origin}")
+elif not origins:
+    # Fallback seguro exclusivo para desenvolvimento/testes
     origins = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
-        "https://licitadocs.com.br",
-        "https://www.licitadocs.com.br",
-
     ]
 
 app.add_middleware(
@@ -170,6 +177,8 @@ app.include_router(message_router.router)
 app.include_router(emission_rule_router.router)
 app.include_router(ai_router.router)
 app.include_router(admin_router.router)
+app.include_router(pncp_lead_router.router)
+app.include_router(payment_router.router)
 
 # ==========================================
 # ❤️ HEALTH CHECK

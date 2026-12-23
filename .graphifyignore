@@ -1,3 +1,14 @@
-backend_coverage.txt
-dummy_100kb_stream.pdf
+.venv/
+.git/
+__pycache__/
+graphify-out/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+backend-coverage/
+frontend-coverage/
+alembic/versions/
+docs/historico/
+*.lock
 *.log
+package-lock.json
