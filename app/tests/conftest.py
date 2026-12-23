@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 # Carregar o arquivo .env.test
 env_path = os.path.join(os.path.dirname(__file__), "../../.env.test")
-load_dotenv(env_path, override=True)
+load_dotenv(env_path, override=False)
 
 from app.core.database import Base, get_db
 from app.core.rate_limit import limiter
@@ -27,19 +27,23 @@ from app.models.ai_usage_model import AIUsage
 from app.models.pncp_lead_model import PncpLead
 from app.models.payment_model import PaymentEvent
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
     if not DATABASE_URL:
         pytest.exit("DATABASE_URL não configurada")
-    
+
+    # Trava de segurança contra execução acidental em produção
+    if os.getenv("ENV") == "production" or "supabase" in DATABASE_URL.lower():
+        pytest.exit("ABORTADO: Proibido rodar pytest contra o banco de produção (Supabase)!")
+
     engine = create_engine(DATABASE_URL)
-    
+
     # No início da sessão, limpamos tudo
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    
+
     yield engine
 
 @pytest.fixture
