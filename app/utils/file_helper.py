@@ -7,6 +7,7 @@ import os
 import uuid
 import logging
 import asyncio
+from typing import Optional
 from pathlib import Path
 from fastapi import UploadFile
 from supabase import create_client, Client
@@ -15,9 +16,26 @@ from app.core.config import settings
 # Configuração de Logs
 logger = logging.getLogger("app.utils.file_helper")
 
-# Instância do cliente Supabase para Storage
-# Nota: Em produção, usar chaves de serviço se necessário para bypass de RLS de admin
-supabase: Client = create_client(settings.SUPABASE_URL or "", settings.SUPABASE_KEY or "")
+# Instância lazy do cliente Supabase para Storage (evita conexão/erro no import time)
+supabase: Optional[Client] = None
+
+
+def get_supabase_client() -> Client:
+    """
+    Retorna o cliente Supabase inicializado sob demanda (lazy).
+    Valida apenas se SUPABASE_URL e SUPABASE_KEY estão preenchidas.
+    """
+    global supabase
+    if supabase is not None:
+        return supabase
+
+    if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+        raise RuntimeError(
+            "SUPABASE_URL e SUPABASE_KEY devem estar configuradas para usar o Supabase Storage."
+        )
+
+    supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
+    return supabase
 
 async def save_upload_file(upload_file: UploadFile, subfolder: str) -> tuple[str, int]:
     """
@@ -41,7 +59,8 @@ async def save_upload_file(upload_file: UploadFile, subfolder: str) -> tuple[str
 
         # 2. Upload para o Supabase Storage
         # subfolder aqui atua como o nome do BUCKET
-        res = supabase.storage.from_(subfolder).upload(
+        client = get_supabase_client()
+        res = client.storage.from_(subfolder).upload(
             path=unique_name,
             file=content,
             file_options={"content-type": upload_file.content_type}
@@ -75,7 +94,7 @@ def delete_file(path_string: str):
             return
 
         bucket, filename = path_string.split("/", 1)
-        supabase.storage.from_(bucket).remove([filename])
+        get_supabase_client().storage.from_(bucket).remove([filename])
         logger.info(f"🗑️ [FILE_HELPER] Arquivo removido do Supabase: {path_string}")
     except Exception as e:
         logger.error(f"❌ [FILE_HELPER] Erro ao deletar arquivo no Supabase {path_string}: {e}")
@@ -92,7 +111,7 @@ async def get_file_url(path_string: str, expires_in: int = 3600) -> str:
         bucket, filename = path_string.split("/", 1)
         
         # ✅ BLINDAGEM: Força o expires_in a viajar como um Integer puro para o Supabase
-        res = supabase.storage.from_(bucket).create_signed_url(filename, int(expires_in))
+        res = get_supabase_client().storage.from_(bucket).create_signed_url(filename, int(expires_in))
         return res['signedURL']
     except Exception as e:
         logger.error(f"❌ [FILE_HELPER] Erro ao gerar URL assinada: {e}")

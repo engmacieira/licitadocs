@@ -496,7 +496,7 @@ class PaymentSimulationRequest(BaseModel):
     description="Ativa a conta de um usuário. Funciona apenas em ambiente de desenvolvimento."
 )
 def simulate_payment(data: PaymentSimulationRequest, db: Session = Depends(get_db)):
-    env = os.getenv("ENV", "development").lower()
+    env = settings.ENV.lower()
     
     # Feature Flag de Segurança
     if env == "production":

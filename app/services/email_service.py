@@ -24,6 +24,10 @@ class EmailService:
         """
         Método Base: Dispara um e-mail HTML de forma assíncrona via API HTTP do Resend.
         """
+        if settings.ENV.lower() == "test":
+            logger.info(f"🧪 [EMAIL] Ambiente de teste: envio real bloqueado para {to_email}.")
+            return False
+
         api_key = settings.SMTP_PASSWORD
         from_email = settings.EMAILS_FROM_EMAIL
         from_name = settings.EMAILS_FROM_NAME

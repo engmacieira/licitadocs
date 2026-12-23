@@ -180,8 +180,10 @@ def test_register_simple_unauthenticated(client):
 
 def test_simulate_payment(client, db_session, test_user, monkeypatch):
     """Testa a rota de simulação de pagamento."""
+    from app.core.config import settings
+
     # Garante ambiente de desenvolvimento
-    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setattr(settings, "ENV", "development")
     
     # Usuário inexistente
     response = client.post("/auth/simulate-payment", json={"email": "non_existent@example.com"})
@@ -198,7 +200,7 @@ def test_simulate_payment(client, db_session, test_user, monkeypatch):
     assert test_user.is_active is True
     
     # Em produção
-    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setattr(settings, "ENV", "production")
     response = client.post("/auth/simulate-payment", json={"email": test_user.email})
     assert response.status_code == 403
 

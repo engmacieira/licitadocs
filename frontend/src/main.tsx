@@ -10,21 +10,34 @@ initPostHog();
 
 /**
  * INICIALIZAÇÃO DO SENTRY
+ * Só inicializa se VITE_SENTRY_DSN estiver definida no ambiente.
  */
-Sentry.init({
-  dsn: "https://13049bcea3deebc6c49fbfb24fe5769b@o4511609001541632.ingest.us.sentry.io/4511609046368256",
-  integrations: [
-    Sentry.browserTracingIntegration(),
-    Sentry.replayIntegration(),
-  ],
-  // Performance Tracing
-  tracesSampleRate: 1.0,
-  tracePropagationTargets: ["localhost", /^https:\/\/yourserver\.io\/api/],
+const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
+if (sentryDsn) {
+  const apiUrl = import.meta.env.VITE_API_URL;
+  const tracePropagationTargets: (string | RegExp)[] = [];
+  if (apiUrl) {
+    tracePropagationTargets.push(apiUrl);
+  } else if (import.meta.env.DEV) {
+    tracePropagationTargets.push('http://127.0.0.1:8000', 'http://localhost:8000');
+  }
 
-  // Session Replay (Gravação da tela na hora do erro)
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
-});
+  Sentry.init({
+    dsn: sentryDsn,
+    environment: import.meta.env.MODE,
+    integrations: [
+      Sentry.browserTracingIntegration(),
+      Sentry.replayIntegration(),
+    ],
+    // Performance Tracing
+    tracesSampleRate: import.meta.env.PROD ? 0.2 : 1.0,
+    tracePropagationTargets,
+
+    // Session Replay (Gravação da tela na hora do erro)
+    replaysSessionSampleRate: 0.1,
+    replaysOnErrorSampleRate: 1.0,
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

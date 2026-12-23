@@ -88,9 +88,11 @@ class OrchestratorService:
                             meta = result["file_metadata"]
                             file_content = result.get("file_content")
                             
-                            # Persistência no Supabase Storage
+                            # Persistência no Supabase Storage (lazy + validação de credenciais)
                             unique_name = f"{uuid.uuid4()}_{meta['filename']}"
-                            supabase: Client = create_client(settings.SUPABASE_URL or "", settings.SUPABASE_KEY or "")
+                            if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+                                raise RuntimeError("SUPABASE_URL e SUPABASE_KEY devem estar configuradas para upload.")
+                            supabase: Client = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
                             bucket = "cofre-digital"
                             supabase.storage.from_(bucket).upload(path=unique_name, file=file_content)
                             file_path = f"{bucket}/{unique_name}"

@@ -4,17 +4,13 @@ Responsável por encapsular a lógica de comunicação com o modelo generativo
 para suporte ao 'Tira-Dúvidas' de certidões.
 """
 
-import os
 import logging
 from google import genai
 from google.genai import types
-from dotenv import load_dotenv
+from app.core.config import settings
 
 # Configuração de Logger para o CORE de IA
 logger = logging.getLogger(__name__)
-
-# Garantir carregamento das variáveis para instâncias isoladas
-load_dotenv()
 
 class AIClient:
     """
@@ -28,10 +24,14 @@ class AIClient:
         Realiza o 'Fail Fast' silencioso caso a chave não esteja presente, 
         prevenindo queda do servidor mas alertando nos logs.
         """
-        self.api_key = os.getenv("GOOGLE_API_KEY")
+        self.api_key = settings.GOOGLE_API_KEY
         self.client = None
         self.model_name = "gemini-2.0-flash"
-        
+
+        if settings.ENV.lower() == "test":
+            logger.info("🧪 [IA_CORE] Ambiente de teste: cliente Gemini externo desativado.")
+            return
+
         if not self.api_key:
             logger.warning("⚠️ [IA_CORE] AVISO: GOOGLE_API_KEY ausente. Funcionalidades de IA desativadas.")
         else:

@@ -73,63 +73,69 @@ function App() {
         <AuthProvider>
           {/* 🟢 O Suspense garante que o PageLoader seja exibido enquanto o bundle da tela específica é baixado */}
           <Suspense fallback={<PageLoader />}>
-            <Routes>
-              {/* =========================================================
-                  ROTAS PÚBLICAS (Acesso Livre)
-              ========================================================= */}
-              <Route path="/" element={isComingSoon ? <ComingSoonPage /> : <LandingPage />} />
-              <Route path="/login" element={<LoginPage />} />
+            {isComingSoon ? (
+              <Routes>
+                <Route path="*" element={<ComingSoonPage />} />
+              </Routes>
+            ) : (
+              <Routes>
+                {/* =========================================================
+                    ROTAS PÚBLICAS (Acesso Livre)
+                ========================================================= */}
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<LoginPage />} />
 
-              <Route path="/register" element={isComingSoon ? <Navigate to="/" replace /> : <RegisterPage />} />
-              <Route path="/demonstracao" element={isComingSoon ? <Navigate to="/" replace /> : <DemoPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/demonstracao" element={<DemoPage />} />
 
-              <Route element={isComingSoon ? <Navigate to="/" replace /> : <PublicLayout />}>
-                <Route path="/sobre" element={<AboutPage />} />
-                <Route path={LEGAL_CONFIG.termsOfUseUrl} element={<TermsOfUse />} />
-                <Route path={LEGAL_CONFIG.privacyPolicyUrl} element={<PrivacyPolicy />} />
-              </Route>
+                <Route element={<PublicLayout />}>
+                  <Route path="/sobre" element={<AboutPage />} />
+                  <Route path={LEGAL_CONFIG.termsOfUseUrl} element={<TermsOfUse />} />
+                  <Route path={LEGAL_CONFIG.privacyPolicyUrl} element={<PrivacyPolicy />} />
+                </Route>
 
-              {/* Fluxo de Onboarding */}
-              <Route path="/contract-sign" element={isComingSoon ? <Navigate to="/" replace /> : <ContractSignPage />} />
-              <Route path="/payment" element={isComingSoon ? <Navigate to="/" replace /> : <PaymentPage />} />
-              <Route path="/payment/success" element={isComingSoon ? <Navigate to="/" replace /> : <PaymentSuccessPage />} />
+                {/* Fluxo de Onboarding */}
+                <Route path="/contract-sign" element={<ContractSignPage />} />
+                <Route path="/payment" element={<PaymentPage />} />
+                <Route path="/payment/success" element={<PaymentSuccessPage />} />
 
-              {/* Recuperação de Senha */}
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/verify-email" element={<VerifyEmailPage />} />
+                {/* Recuperação de Senha */}
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
 
-              {/* =========================================================
-                ROTAS PROTEGIDAS (Requer Login + Token)
-              ========================================================= */}
-              <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/documents" element={<DocumentsPage />} />
-                <Route path="/company-settings" element={<CompanySettingsPage />} />
-                <Route path="/signature" element={<SignaturePage />} />
-                <Route path="/help-center" element={<HelpCenterPage />} />
-                <Route path="/document-templates" element={<DocumentTemplatesPage />} />
-              </Route>
+                {/* =========================================================
+                  ROTAS PROTEGIDAS (Requer Login + Token)
+                ========================================================= */}
+                <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/documents" element={<DocumentsPage />} />
+                  <Route path="/company-settings" element={<CompanySettingsPage />} />
+                  <Route path="/signature" element={<SignaturePage />} />
+                  <Route path="/help-center" element={<HelpCenterPage />} />
+                  <Route path="/document-templates" element={<DocumentTemplatesPage />} />
+                </Route>
 
-              {/* --- ADMINISTRADOR (Backoffice) --- */}
-              <Route element={<ProtectedRoute allowedRoles={['admin']}><MainLayout /></ProtectedRoute>}>
-                <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-                <Route path="/admin/upload" element={<AdminUploadPage />} />
-                <Route path="/admin/settings" element={<SettingsPage />} />
-                <Route path="/admin/inbox" element={<AdminInboxPage />} />
-                <Route path="/admin/emission-rules" element={<AdminEmissionRulesPage />} />
-                <Route path="/admin/manual-emission/:ruleId" element={<ManualEmissionPage />} />
-                <Route path="/admin/companies" element={<AdminCompaniesPage />} />
-                <Route path="/admin/companies/:id" element={<AdminCompanyDetailsPage />} />
-                <Route path="/admin/validity-monitor" element={<ValidityMonitorPage />} />
-                <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
-                <Route path="/admin/leads" element={<AdminLeadsPage />} />
-              </Route>
+                {/* --- ADMINISTRADOR (Backoffice) --- */}
+                <Route element={<ProtectedRoute allowedRoles={['admin']}><MainLayout /></ProtectedRoute>}>
+                  <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+                  <Route path="/admin/upload" element={<AdminUploadPage />} />
+                  <Route path="/admin/settings" element={<SettingsPage />} />
+                  <Route path="/admin/inbox" element={<AdminInboxPage />} />
+                  <Route path="/admin/emission-rules" element={<AdminEmissionRulesPage />} />
+                  <Route path="/admin/manual-emission/:ruleId" element={<ManualEmissionPage />} />
+                  <Route path="/admin/companies" element={<AdminCompaniesPage />} />
+                  <Route path="/admin/companies/:id" element={<AdminCompanyDetailsPage />} />
+                  <Route path="/admin/validity-monitor" element={<ValidityMonitorPage />} />
+                  <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
+                  <Route path="/admin/leads" element={<AdminLeadsPage />} />
+                </Route>
 
-              <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                <Route path="*" element={<Navigate to="/dashboard" replace />} />
-              </Route>
-            </Routes>
+                <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                </Route>
+              </Routes>
+            )}
           </Suspense>
         </AuthProvider>
       </ErrorBoundary>
