@@ -1,40 +1,147 @@
-name: CI - LicitaDocs Test Pipeline
+name: CI - LicitaDocs Pipeline
 
-# 🚦 GATILHOS (TRIGGERS)
+# 🚦 GATILHOS (sem duplicação push + pull_request)
+# Não usar `paths:` no nível raiz para não travar Branch Protection em PRs só de docs/README.
 on:
-  push:
-    # Roda em qualquer push, EXCETO quando o push for direto na main ou develop
-    branches-ignore:
-      - main
-      - develop
-    paths:
-      - 'app/**'
-      - 'alembic/**'
-      - 'frontend/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/ci.yml'
   pull_request:
-    # Roda sempre que um PR for aberto APONTANDO para a main ou develop
     branches:
-      - main
       - develop
-    paths:
-      - 'app/**'
-      - 'alembic/**'
-      - 'frontend/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/ci.yml'
+      - main
+  workflow_dispatch:
+
+# 🔒 Princípio do menor privilégio
+permissions:
+  contents: read
+
+# 🛑 Cancela execuções obsoletas na mesma ref/PR
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # ==========================================
-  # 🐍 TESTES DO BACKEND (FASTAPI)
+  # 1. 🔎 FILTRO INTELIGENTE DE ARQUIVOS
+  # ==========================================
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.backend }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.frontend }}
+    steps:
+      - name: Detect changed paths
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'app/**'
+              - 'alembic/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+
+  # ==========================================
+  # 2. 🛡️ SECRET SCANNING (RODA SEMPRE)
+  # ==========================================
+  security:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks CLI (Open Source)
+        env:
+          GITLEAKS_VERSION: "8.24.2"
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks (PR commits)
+        if: github.event_name == 'pull_request'
+        run: |
+          gitleaks detect \
+            --source . \
+            --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" \
+            --redact \
+            --verbose
+
+      - name: Run Gitleaks (Manual working tree scan)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          gitleaks detect \
+            --source . \
+            --no-git \
+            --redact \
+            --verbose
+
+  # ==========================================
+  # 3. 🐍 QUALIDADE DO BACKEND (LINT + ALEMBIC)
+  # ==========================================
+  backend-quality:
+    name: Backend Quality
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install Dependencies
+        run: uv sync --frozen
+
+      - name: Ruff Critical Checks (Syntax & Undefined Names)
+        run: uv run ruff check --select E9,F63,F7,F82 --output-format=github app alembic
+
+      # Dívida técnica: 282 apontamentos legados de Ruff em app/ e alembic/.
+      # Mantido em modo informativo até limpeza do backlog; remover `continue-on-error` após zerar.
+      - name: Ruff Full Lint (Advisory)
+        continue-on-error: true
+        run: uv run ruff check --output-format=github app alembic
+
+      - name: Validate Single Alembic Head
+        run: |
+          HEADS=$(uv run alembic heads | grep -E '^[a-fA-F0-9]+' || true)
+          echo "Detected Alembic heads:"
+          echo "$HEADS"
+          HEAD_COUNT=$(echo "$HEADS" | grep -c . || true)
+          if [ "$HEAD_COUNT" -ne 1 ]; then
+            echo "::error::Esperado exatamente 1 head no Alembic, mas encontrados ${HEAD_COUNT}."
+            exit 1
+          fi
+
+  # ==========================================
+  # 4. 🧪 TESTES DO BACKEND (FASTAPI + POSTGRES)
   # ==========================================
   backend-tests:
     name: Backend Tests
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 15
+
     env:
       ENV: "test"
       FRONTEND_URL: "http://localhost:5173"
@@ -48,9 +155,9 @@ jobs:
       SUPABASE_URL: "http://localhost:54321"
       SUPABASE_KEY: "test-supabase-key"
       GOOGLE_API_KEY: "test-google-api-key"
-    
+
     strategy:
-      fail-fast: false 
+      fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
 
@@ -69,10 +176,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
           --tmpfs /var/lib/postgresql/data
-          
+
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Set up uv
         uses: astral-sh/setup-uv@v4
         with:
@@ -92,19 +199,17 @@ jobs:
         run: uv run pytest --splits ${{ strategy.job-total }} --group ${{ matrix.shard }}
 
   # ==========================================
-  # ⚛️ TESTES DO FRONTEND (REACT/VITE)
+  # 5. ⚛️ QUALIDADE DO FRONTEND (LINT + TSC + BUILD)
   # ==========================================
-  frontend-tests:
-    name: Frontend Tests
+  frontend-quality:
+    name: Frontend Quality
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -113,14 +218,146 @@ jobs:
           cache-dependency-path: './frontend/package-lock.json'
 
       - name: Install Dependencies
-        run: |
-          cd frontend
-          npm ci
+        working-directory: frontend
+        run: npm ci
 
-      - name: Run Vitest (Shard ${{ matrix.shard }})
+      # Dívida técnica: 432 erros e 7 warnings legados de ESLint (majoritariamente no-explicit-any em testes).
+      # Mantido em modo informativo até limpeza do backlog; remover `continue-on-error` após zerar.
+      - name: Run ESLint (Advisory)
+        working-directory: frontend
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Typecheck & Production Build
+        working-directory: frontend
         env:
           VITE_SUPABASE_URL: "http://localhost:54321"
           VITE_SUPABASE_ANON_KEY: "test-supabase-anon-key"
+        run: npm run build
+
+  # ==========================================
+  # 6. 🧪 TESTES DO FRONTEND (VITEST)
+  # ==========================================
+  frontend-tests:
+    name: Frontend Tests
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Install Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Vitest (Shard ${{ matrix.shard }})
+        working-directory: frontend
+        env:
+          VITE_SUPABASE_URL: "http://localhost:54321"
+          VITE_SUPABASE_ANON_KEY: "test-supabase-anon-key"
+        run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # ==========================================
+  # 7. 🔍 AUDITORIA DE DEPENDÊNCIAS (PR -> MAIN / MANUAL)
+  # ==========================================
+  dependency-audit:
+    name: Dependency Audit (Advisory)
+    if: (github.event_name == 'pull_request' && github.base_ref == 'main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Audit Python Dependencies (pip-audit)
+        continue-on-error: true
         run: |
-          cd frontend
-          npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          uv export --frozen --no-hashes --no-dev -o /tmp/requirements-audit.txt
+          uvx pip-audit -r /tmp/requirements-audit.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Audit Frontend Dependencies (npm audit)
+        working-directory: frontend
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+  # ==========================================
+  # 8. 🚦 PORTÃO ÚNICO PARA BRANCH PROTECTION
+  # ==========================================
+  ci-gate:
+    name: CI Gate
+    needs:
+      - changes
+      - security
+      - backend-quality
+      - backend-tests
+      - frontend-quality
+      - frontend-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required job results
+        env:
+          RESULT_CHANGES: ${{ needs.changes.result }}
+          RESULT_SECURITY: ${{ needs.security.result }}
+          RESULT_BACKEND_QUALITY: ${{ needs.backend-quality.result }}
+          RESULT_BACKEND_TESTS: ${{ needs.backend-tests.result }}
+          RESULT_FRONTEND_QUALITY: ${{ needs.frontend-quality.result }}
+          RESULT_FRONTEND_TESTS: ${{ needs.frontend-tests.result }}
+        run: |
+          echo "changes:          ${RESULT_CHANGES}"
+          echo "security:         ${RESULT_SECURITY}"
+          echo "backend-quality:  ${RESULT_BACKEND_QUALITY}"
+          echo "backend-tests:    ${RESULT_BACKEND_TESTS}"
+          echo "frontend-quality: ${RESULT_FRONTEND_QUALITY}"
+          echo "frontend-tests:   ${RESULT_FRONTEND_TESTS}"
+
+          for always_job in "changes:${RESULT_CHANGES}" "security:${RESULT_SECURITY}"; do
+            name="${always_job%%:*}"
+            result="${always_job##*:}"
+            if [ "$result" != "success" ]; then
+              echo "::error::Job obrigatório '${name}' não concluiu com sucesso (status: ${result})."
+              exit 1
+            fi
+          done
+
+          for cond_job in \
+            "backend-quality:${RESULT_BACKEND_QUALITY}" \
+            "backend-tests:${RESULT_BACKEND_TESTS}" \
+            "frontend-quality:${RESULT_FRONTEND_QUALITY}" \
+            "frontend-tests:${RESULT_FRONTEND_TESTS}"; do
+            name="${cond_job%%:*}"
+            result="${cond_job##*:}"
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "::error::Job '${name}' falhou ou foi cancelado (status: ${result})."
+              exit 1
+            fi
+          done
+
+          echo "Todos os portões obrigatórios do CI passaram."
