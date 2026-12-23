@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from typing import Optional, List
 from datetime import date, datetime
 
+from app.core.cache import invalidate_cache
 from app.models.document_model import Document, DocumentStatus
 from app.models.certificate_model import Certificate, CertificateStatus
 from app.models.company_model import Company 
@@ -177,6 +178,7 @@ class DocumentRepository:
             db.add(db_cat)
             db.commit()
             db.refresh(db_cat)
+            invalidate_cache("catalog", "document_types")
             return db_cat
         except IntegrityError:
             db.rollback()
@@ -199,6 +201,7 @@ class DocumentRepository:
         try:
             db.commit()
             db.refresh(db_cat)
+            invalidate_cache("catalog", "document_types")
             return db_cat
         except IntegrityError:
             db.rollback()
@@ -216,6 +219,7 @@ class DocumentRepository:
             
         db_cat.deleted_at = datetime.now() # <--- SOFT DELETE
         db.commit()
+        invalidate_cache("catalog", "document_types")
 
     # =================================================================
     # CRUD DE TIPOS DE DOCUMENTOS E AUTOMAÇÃO (Admin)
@@ -240,6 +244,7 @@ class DocumentRepository:
             db.add(auto_config)
             db.commit()
             db.refresh(db_type)
+            invalidate_cache("catalog", "document_types")
             return db_type
             
         except IntegrityError:
@@ -275,6 +280,7 @@ class DocumentRepository:
         try:
             db.commit()
             db.refresh(db_type)
+            invalidate_cache("catalog", "document_types")
             return db_type
         except IntegrityError:
             db.rollback()
@@ -292,6 +298,7 @@ class DocumentRepository:
             
         db_type.deleted_at = datetime.now() # <--- SOFT DELETE
         db.commit()
+        invalidate_cache("catalog", "document_types")
         
     @staticmethod
     def update_metadata(db: Session, item_id: str, expiration_date: Optional[date] = None, authentication_code: Optional[str] = None, status: Optional[str] = None):

@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     SENTRY_PROFILES_SAMPLE_RATE: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
     # ==========================================
+    # ⚡ CACHE (Upstash Redis)
+    # ==========================================
+    REDIS_URL: str | None = None
+    REDIS_CACHE_TTL_SECONDS: int = Field(default=300, gt=0, le=86400)
+
+    # ==========================================
     # 📦 SPRINT 28: INTEGRAÇÕES E COMUNICAÇÃO
     # ==========================================
     
