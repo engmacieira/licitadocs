@@ -49,6 +49,17 @@ from app.models.payment_model import PaymentEvent
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
+DATABASE_URL = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
+
+@pytest.fixture(scope="session", autouse=True)
+def setup_db():
+    if not DATABASE_URL:
+        pytest.exit("DATABASE_URL não configurada")
+
+    # Trava de segurança contra execução acidental em produção
+    if os.getenv("ENV") == "production" or "supabase" in DATABASE_URL.lower():
+        pytest.exit("ABORTADO: Proibido rodar pytest contra o banco de produção (Supabase)!")
+
     engine = create_engine(DATABASE_URL)
 
     # No início da sessão, limpamos tudo
