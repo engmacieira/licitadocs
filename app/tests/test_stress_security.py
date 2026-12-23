@@ -1,5 +1,4 @@
 import asyncio
-import pytest
 import httpx
 import logging
 import time

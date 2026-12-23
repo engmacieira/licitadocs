@@ -1,5 +1,4 @@
 import os
-import pytest
 from fastapi import status
 from app.models.user_model import UserRole
 from app.tests.conftest import generate_valid_cnpj
@@ -9,7 +8,6 @@ def test_admin_list_companies_success(client, db_session):
     from app.core.security import create_access_token
     from app.models.user_model import User
     
-    from app.models.user_model import User
     
     admin_email = f"admin_{os.urandom(4).hex()}@example.com"
     admin = User(email=admin_email, password_hash="hash", role=UserRole.ADMIN.value, is_active=True)
@@ -30,7 +28,6 @@ def test_admin_delete_company_soft_delete(client, db_session, test_company):
     from app.models.user_model import User
     from app.models.company_model import Company
     
-    from app.models.company_model import Company
     
     admin_email = f"admin_{os.urandom(4).hex()}@example.com"
     admin = User(email=admin_email, password_hash="hash", role=UserRole.ADMIN.value, is_active=True)
@@ -60,7 +57,6 @@ def test_admin_toggle_company_status(client, db_session, test_company):
     from app.core.security import create_access_token
     from app.models.user_model import User
     
-    from app.models.user_model import User
     
     admin_email = f"admin_{os.urandom(4).hex()}@example.com"
     admin = User(email=admin_email, password_hash="hash", role=UserRole.ADMIN.value, is_active=True)
@@ -102,7 +98,6 @@ def test_admin_companies_error_cases(client, db_session):
 
     # 400: Cria empresa com CNPJ duplicado
     # Primeiro cria uma empresa
-    from app.tests.conftest import generate_valid_cnpj
     cnpj = generate_valid_cnpj()
     client.post("/admin/companies", headers=headers, json={
         "cnpj": cnpj, "name": "Empresa Original", "owner_id": str(admin.id)
@@ -210,7 +205,6 @@ def test_admin_toggle_company_status_not_owner(client, db_session, test_company)
     db_session.add(admin)
     
     # Criar uma segunda empresa para o mesmo dono de test_company
-    from app.tests.conftest import generate_valid_cnpj
     owner_id = test_company.owner_id
     company_b = Company(
         cnpj=generate_valid_cnpj(),
@@ -245,10 +239,8 @@ def test_admin_download_document_idor_vulnerability(client, db_session, test_com
     from app.models.user_model import User
     from app.models.company_model import Company
     from app.models.document_model import Document
-    import io
 
     # 1. Criar empresa B e documento para empresa A
-    from app.tests.conftest import generate_valid_cnpj
     company_b = Company(
         cnpj=generate_valid_cnpj(),
         razao_social="Empresa B",

@@ -38,8 +38,8 @@ class AIClient:
             try:
                 # Inicialização da SDK v2 para suporte ao Gemini 2.0
                 self.client = genai.Client(api_key=self.api_key)
-            except Exception as e:
-                logger.error(f"❌ [IA_CORE] Erro na inicialização do cliente GenAI") # Suprimindo str(e) se sensivel
+            except Exception:
+                logger.error("❌ [IA_CORE] Erro na inicialização do cliente GenAI") # Suprimindo str(e) se sensivel
 
     def generate_chat_response(self, message: str, context: str = "") -> tuple[str, int]:
         """
@@ -88,7 +88,7 @@ class AIClient:
             
             return "A IA não conseguiu gerar uma resposta para este documento. Revise o conteúdo enviado.", tokens_used
             
-        except Exception as e:
+        except Exception:
             # Log técnico higienizado para produção
             logger.error(f"❌ [IA_CORE] Falha na chamada ao modelo {self.model_name}")
             return "Estou com dificuldades para analisar este documento agora. Por favor, tente novamente em instantes.", 0

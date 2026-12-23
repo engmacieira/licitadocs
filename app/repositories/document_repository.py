@@ -159,12 +159,14 @@ class DocumentRepository:
         """Garante que não baixa arquivos deletados e valida vínculo da empresa (IDOR)."""
         doc = db.query(Document).filter(Document.id == item_id, Document.deleted_at.is_(None)).first()
         if doc:
-            if company_id and str(doc.company_id) != company_id: return None
+            if company_id and str(doc.company_id) != company_id:
+                return None
             return doc.file_path
         
         cert = db.query(Certificate).filter(Certificate.id == item_id, Certificate.deleted_at.is_(None)).first()
         if cert:
-            if company_id and str(cert.company_id) != company_id: return None
+            if company_id and str(cert.company_id) != company_id:
+                return None
             return cert.file_path
         return None
     
@@ -304,8 +306,10 @@ class DocumentRepository:
     def update_metadata(db: Session, item_id: str, expiration_date: Optional[date] = None, authentication_code: Optional[str] = None, status: Optional[str] = None):
         doc = db.query(Document).filter(Document.id == item_id, Document.deleted_at.is_(None)).first()
         if doc:
-            if expiration_date is not None: doc.expiration_date = expiration_date
-            if status is not None: doc.status = status 
+            if expiration_date is not None:
+                doc.expiration_date = expiration_date
+            if status is not None:
+                doc.status = status 
             try:
                 db.commit()
                 db.refresh(doc)
@@ -316,9 +320,12 @@ class DocumentRepository:
 
         cert = db.query(Certificate).filter(Certificate.id == item_id, Certificate.deleted_at.is_(None)).first()
         if cert:
-            if expiration_date is not None: cert.expiration_date = expiration_date
-            if authentication_code is not None: cert.authentication_code = authentication_code
-            if status is not None: cert.status = status
+            if expiration_date is not None:
+                cert.expiration_date = expiration_date
+            if authentication_code is not None:
+                cert.authentication_code = authentication_code
+            if status is not None:
+                cert.status = status
                 
             try:
                 db.commit()
@@ -350,7 +357,7 @@ class DocumentRepository:
         certs = db.query(Certificate).options(
             joinedload(Certificate.document_type).joinedload(DocumentType.category)
         ).filter(
-            Certificate.expiration_date != None,
+            Certificate.expiration_date.is_not(None),
             Certificate.expiration_date <= target_date,
             Certificate.status != "archived",
             Certificate.deleted_at.is_(None) # <--- BLINDAGEM SOFT DELETE
@@ -378,7 +385,7 @@ class DocumentRepository:
             })
 
         legacies = db.query(Document).filter(
-            Document.expiration_date != None,
+            Document.expiration_date.is_not(None),
             Document.expiration_date <= target_date,
             Document.status != "archived",
             Document.deleted_at.is_(None) # <--- BLINDAGEM SOFT DELETE
@@ -410,7 +417,6 @@ class DocumentRepository:
 
     @staticmethod
     def get_irregular_global(db: Session) -> List[dict]:
-        from datetime import date
         unified_list = []
         
         # Ignora empresas deletadas

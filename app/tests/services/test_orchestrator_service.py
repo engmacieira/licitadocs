@@ -1,12 +1,10 @@
 import pytest
-import uuid
-from datetime import datetime, date
-from unittest.mock import MagicMock, patch, mock_open
+from datetime import date
+from unittest.mock import MagicMock, patch
 from app.services.orchestrator_service import OrchestratorService
 from app.models.document_automation_model import DocumentAutomationConfig
 from app.models.company_model import Company
 from app.models.certificate_model import Certificate
-from app.models.document_type_model import DocumentType
 from app.tests.conftest import generate_valid_cnpj
 
 @pytest.fixture

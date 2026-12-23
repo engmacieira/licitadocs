@@ -1,6 +1,15 @@
 import api from './api';
 import type { RequestHistoryItem } from '../types';
 
+interface RawRequestHistoryItem {
+    id: string;
+    companyId: string;
+    companyName: string;
+    estimatedDate: string;
+    status: RequestHistoryItem['status'];
+    date: string;
+}
+
 /**
  * Serviço responsável pela gestão das solicitações de emissão manual.
  * Controla o histórico de disparos de e-mail, registo de protocolos e
@@ -15,11 +24,11 @@ export const emissionRequestService = {
      * @returns {Promise<RequestHistoryItem[]>} Lista de interações formatada para a UI.
      */
     getByRuleAndCompany: async (ruleId: string, companyId: string): Promise<RequestHistoryItem[]> => {
-        const { data } = await api.get<any[]>(`/emission-rules/${ruleId}/requests`, {
+        const { data } = await api.get<RawRequestHistoryItem[]>(`/emission-rules/${ruleId}/requests`, {
             params: { company_id: companyId }
         });
 
-        return data.map((item: any) => ({
+        return data.map((item) => ({
             id: item.id,
             companyId: item.companyId,
             companyName: item.companyName,

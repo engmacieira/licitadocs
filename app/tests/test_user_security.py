@@ -1,7 +1,5 @@
-import pytest
 from fastapi import status
 from app.core.security import verify_password
-from app.models.user_model import User
 
 def test_password_update_success(client, test_user, auth_headers, db_session):
     """

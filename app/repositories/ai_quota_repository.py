@@ -1,5 +1,4 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 from datetime import date
 from app.models.ai_usage_model import AIUsage
 import logging

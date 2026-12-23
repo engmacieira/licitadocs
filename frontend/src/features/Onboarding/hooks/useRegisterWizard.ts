@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import type { Session } from '@supabase/supabase-js';
 import { toast } from 'sonner';
 
 // Importações Globais (Ajuste os caminhos conforme a sua estrutura raiz)
@@ -10,6 +11,7 @@ import { authService } from '../../../services/authService';
 import { supabase } from '../../../services/supabase';
 import { registerSchema } from '../../../schemas/registerSchema';
 import type { RegisterFormData } from '../../../schemas/registerSchema';
+import { getApiErrorCode, getApiErrorDetail, getApiErrorStatus } from '../../../utils/apiError';
 
 // Importação do nosso novo utilitário local
 import { formatCnpj, formatCpf } from '../utils/masks';
@@ -25,7 +27,7 @@ export function useRegisterWizard() {
     // --- ESTADOS DO WIZARD E OAUTH ---
     const [step, setStep] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
-    const [oauthSession, setOauthSession] = useState<any>(null);
+    const [oauthSession, setOauthSession] = useState<Session | null>(null);
 
     // --- ESTADOS DE FICHEIROS ---
     const [files, setFiles] = useState({
@@ -80,7 +82,7 @@ export function useRegisterWizard() {
     };
 
     const nextStep = async () => {
-        let fieldsToValidate: any[] = [];
+        let fieldsToValidate: (keyof RegisterFormData)[] = [];
         if (step === 1) fieldsToValidate = ['cnpj', 'legalName', 'tradeName'];
         if (step === 2) fieldsToValidate = ['responsibleName', 'cpf'];
         
@@ -119,7 +121,7 @@ export function useRegisterWizard() {
 
             // BIFURCAÇÃO DA INTELIGÊNCIA: OAuth vs Tradicional
             if (oauthSession) {
-                formData.append('email', oauthSession.user.email);
+                formData.append('email', oauthSession.user.email ?? '');
                 formData.append('supabase_user_id', oauthSession.user.id);
                 
                 // Envia para a nova rota que não pede senha
@@ -138,18 +140,24 @@ export function useRegisterWizard() {
             toast.success("Cadastro realizado!", { description: "Direcionando para assinatura digital..." });
             navigate('/contract-sign', { replace: true });
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("Erro no Registro:", error);
-            const errorMessage = error.message || '';
-            
-            if (error.code === 'ECONNABORTED' || errorMessage.includes('timeout') || errorMessage.includes('Network Error')) {
+            const errorMessage = error instanceof Error
+                ? error.message
+                : (typeof error === 'object' && error !== null && 'message' in error && typeof (error as { message: unknown }).message === 'string')
+                    ? (error as { message: string }).message
+                    : '';
+            const errorCode = getApiErrorCode(error);
+            const status = getApiErrorStatus(error);
+
+            if (errorCode === 'ECONNABORTED' || errorMessage.includes('timeout') || errorMessage.includes('Network Error')) {
                 toast.error("Conexão instável ou muito lenta.", { description: "Seu cadastro demorou muito para responder."});
-            } else if (error.response?.status === 422) {
+            } else if (status === 422) {
                 toast.error("Erro de validação", { description: "Verifique se o CNPJ e CPF estão corretos." });
-            } else if (error.response?.status === 413) {
+            } else if (status === 413) {
                 toast.error("Arquivo muito grande", { description: "Um dos documentos excede o limite de 5MB." });
-            } else if (error.response?.status === 400) {
-                toast.error("Erro no cadastro", { description: error.response?.data?.detail });
+            } else if (status === 400) {
+                toast.error("Erro no cadastro", { description: getApiErrorDetail(error) });
             } else {
                 toast.error("Erro ao criar conta", { description: "Ocorreu um erro inesperado. Tente novamente." });
             }

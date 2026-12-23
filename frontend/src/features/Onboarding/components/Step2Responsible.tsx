@@ -1,14 +1,16 @@
 import { User, ArrowLeft, ArrowRight } from 'lucide-react';
+import type { UseFormRegister } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
+import type { RegisterFormData } from '../../../schemas/registerSchema';
 
 /**
  * Propriedades para o componente Step2Responsible.
  * @interface Step2ResponsibleProps
  */
 interface Step2ResponsibleProps {
-    register: any;
-    errors: any;
+    register: UseFormRegister<RegisterFormData>;
+    errors: Partial<Record<keyof RegisterFormData, { message?: string }>>;
     handleCpfChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     nextStep: () => void;
     setStep: (step: number) => void;

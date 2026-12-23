@@ -126,7 +126,8 @@ describe('registerSchema', () => {
     });
 
     it('should allow optional tradeName to be missing', () => {
-        const { tradeName, ...dataWithoutTradeName } = validData;
+        const dataWithoutTradeName: Partial<typeof validData> = { ...validData };
+        delete dataWithoutTradeName.tradeName;
         const result = registerSchema.safeParse(dataWithoutTradeName);
         expect(result.success).toBe(true);
     });

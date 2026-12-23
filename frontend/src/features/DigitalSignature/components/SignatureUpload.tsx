@@ -50,10 +50,17 @@ export function SignatureUpload({ contractFile, setContractFile, proxyFile, setP
     );
 }
 
+interface FileUploadZoneProps {
+    id: string;
+    label: string;
+    file: File | null;
+    setFile: (file: File | null) => void;
+}
+
 /**
  * Subcomponente interno para renderizar a caixa de upload individual.
  */
-function FileUploadZone({ id, label, file, setFile }: any) {
+function FileUploadZone({ id, label, file, setFile }: FileUploadZoneProps) {
     return (
         <div>
             <label className="text-sm font-semibold text-slate-700 mb-2 block">{label}</label>

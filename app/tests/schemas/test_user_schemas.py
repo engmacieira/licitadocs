@@ -1,5 +1,5 @@
 import pytest
-from app.schemas.user_schemas import UserCreate, UserUpdate, UserResponse, UserRoleEnum
+from app.schemas.user_schemas import UserCreate, UserUpdate
 from app.models.user_model import User
 from sqlalchemy.orm import Session
 

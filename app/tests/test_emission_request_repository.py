@@ -1,8 +1,6 @@
-import pytest
 from sqlalchemy.orm import Session
 from app.repositories.emission_request_repository import EmissionRequestRepository
 from app.schemas.emission_request_schemas import EmissionRequestCreate, EmissionRequestUpdate
-from app.models.emission_request_model import EmissionRequest
 
 def test_emission_request_happy_path(db_session: Session, test_emission_rule, test_company, test_user):
     """Valida a criação e leitura de uma solicitação de emissão."""

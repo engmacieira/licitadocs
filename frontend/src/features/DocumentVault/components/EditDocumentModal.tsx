@@ -71,13 +71,13 @@ export function EditDocumentModal({ isOpen, onClose, onSuccess, document }: Edit
                 expiration_date: data.expiration_date || undefined,
                 authentication_code: data.authentication_code || undefined,
                 status: data.status,
-                ...((data.notes ? { notes: data.notes } : {}) as any)
+                ...(data.notes ? { notes: data.notes } : {})
             });
 
             toast.success("Documento atualizado com sucesso!");
             onSuccess();
             onClose();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao atualizar o documento.");
         } finally {
             setIsUpdating(false);

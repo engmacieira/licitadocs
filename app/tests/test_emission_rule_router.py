@@ -1,8 +1,5 @@
-import pytest
 import os
 from fastapi import status
-from app.main import app
-from app.core.database import get_db
 from app.models.emission_rule_model import EmissionRule
 
 
@@ -32,7 +29,6 @@ def test_get_emission_rule_by_id(client, auth_headers, test_emission_rule):
 def test_delete_emission_rule_soft_delete(client, auth_headers, admin_headers, test_emission_rule, db_session):
     """Valida soft delete de regra de emissão."""
     rule_id = test_emission_rule.id
-    from app.repositories.emission_rule_repository import EmissionRuleRepository
     
     # 1. Verifica no banco antes
     # 2. Deleta via API
@@ -100,7 +96,6 @@ def test_repository_exception_handling(client, admin_headers, db_session):
 
 def test_resolve_emission_link_success(client, auth_headers, test_doc_type, test_company, test_emission_rule, db_session):
     """Valida a resolução mágica de link de emissão."""
-    from app.models.document_type_model import DocumentScope
     
     test_company.estado = "SP"
     test_company.cidade = "São Paulo"

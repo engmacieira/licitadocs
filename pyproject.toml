@@ -150,3 +150,11 @@ markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "asyncio: mark test as asyncio",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# alembic/env.py ajusta sys.path antes de importar app.* e importa todos os models
+# intencionalmente para registrar as tabelas em Base.metadata.
+"alembic/env.py" = ["E402", "F401"]
+# conftest.py configura os.environ (ENV=test, isolamento de Sentry/Redis) antes de
+# carregar app.core.config e importa todos os models para Base.metadata.drop_all/create_all.
+"app/tests/conftest.py" = ["E402", "F401"]

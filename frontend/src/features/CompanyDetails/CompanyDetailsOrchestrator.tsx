@@ -6,7 +6,7 @@ import { ArrowLeft, AlertCircle, MessageSquareShare } from 'lucide-react';
 // Serviços
 import { companyService } from '../../services/companyService';
 import { documentService } from '../../services/documentService';
-import type { DocumentDTO } from '../../types';
+import type { Company, DocumentDTO } from '../../types';
 
 // Componentes UI
 import { Button } from '../../components/ui/Button';
@@ -28,7 +28,7 @@ export function CompanyDetailsOrchestrator() {
     const navigate = useNavigate();
 
     // --- ESTADOS DE DADOS ---
-    const [company, setCompany] = useState<any>(null);
+    const [company, setCompany] = useState<Company | null>(null);
     const [documents, setDocuments] = useState<DocumentDTO[]>([]);
 
     // --- ESTADOS DE UI ---
@@ -55,7 +55,7 @@ export function CompanyDetailsOrchestrator() {
 
                 // Carrega o estado inicial das pendências
                 setPendingNotes(companyData.pending_docs_notes || "");
-            } catch (error) {
+            } catch {
                 toast.error("Erro ao carregar dados do cliente.");
                 navigate('/admin/companies');
             } finally {
@@ -73,9 +73,9 @@ export function CompanyDetailsOrchestrator() {
         setApproving(true);
         try {
             await companyService.update(id, { is_admin_verified: true });
-            setCompany((prev: any) => ({ ...prev, is_admin_verified: true }));
+            setCompany((prev) => (prev ? { ...prev, is_admin_verified: true } : prev));
             toast.success("Empresa verificada com sucesso!");
-        } catch (error) {
+        } catch {
             toast.error("Erro ao aprovar empresa.");
         } finally {
             setApproving(false);
@@ -111,7 +111,7 @@ export function CompanyDetailsOrchestrator() {
 
             // Dispara alerta automático para Inbox (Lógica de Backend) [US-2907]
             toast.success("Pendências guardadas e cliente notificado!");
-        } catch (error) {
+        } catch {
             toast.error("Falha ao guardar moderação.");
         } finally {
             setIsSavingModeration(false);

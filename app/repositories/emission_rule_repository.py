@@ -51,12 +51,12 @@ class EmissionRuleRepository(BaseRepository[EmissionRule]):
             if state:
                 query = query.filter(cls.model.state == state.upper())
             else:
-                query = query.filter(cls.model.state == None)
+                query = query.filter(cls.model.state.is_(None))
                 
             if city:
                 query = query.filter(cls.model.city.ilike(city))
             else:
-                query = query.filter(cls.model.city == None)
+                query = query.filter(cls.model.city.is_(None))
                 
             return query.first()
         except DatabaseError:
@@ -138,27 +138,31 @@ class EmissionRuleRepository(BaseRepository[EmissionRule]):
                 Company.id == company_id,
                 Company.deleted_at.is_(None) # <--- BLINDAGEM SOFT DELETE
             ).first()
-            if not company: return None
+            if not company:
+                return None
             
             # 2. Busca o Tipo de Documento (Garante que o tipo de documento não foi deletado)
             doc_type = db.query(DocumentType).filter(
                 DocumentType.id == document_type_id,
                 DocumentType.deleted_at.is_(None) # <--- BLINDAGEM SOFT DELETE
             ).first()
-            if not doc_type: return None
+            if not doc_type:
+                return None
 
             # 3. Lógica de Resolução baseada no Escopo ignorando regras deletadas
             query = cls.get_active_query(db).filter(cls.model.document_type_id == document_type_id)
 
             if doc_type.scope == DocumentScope.NATIONAL.value:
-                return query.filter(cls.model.state == None, cls.model.city == None).first()
+                return query.filter(cls.model.state.is_(None), cls.model.city.is_(None)).first()
 
             elif doc_type.scope == DocumentScope.STATE.value:
-                if not company.estado: return None
-                return query.filter(cls.model.state == company.estado.upper(), cls.model.city == None).first()
+                if not company.estado:
+                    return None
+                return query.filter(cls.model.state == company.estado.upper(), cls.model.city.is_(None)).first()
 
             elif doc_type.scope == DocumentScope.MUNICIPAL.value:
-                if not company.estado or not company.cidade: return None
+                if not company.estado or not company.cidade:
+                    return None
                 return query.filter(cls.model.state == company.estado.upper(), cls.model.city.ilike(company.cidade)).first()
 
             return None

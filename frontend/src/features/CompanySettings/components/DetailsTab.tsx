@@ -1,8 +1,10 @@
+import type { ComponentType } from 'react';
 import { Building2, ShieldCheck, CheckCircle2, XCircle, Save, FileText, Mail, AlertTriangle } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import type { Company } from '../../../types';
 import type { CompanyFormSchema } from '../hooks/useCompanySettingsData';
 
 /**
@@ -10,7 +12,7 @@ import type { CompanyFormSchema } from '../hooks/useCompanySettingsData';
  * @interface DetailsTabProps
  */
 interface DetailsTabProps {
-    currentCompany: any;
+    currentCompany: Partial<Company>;
     companyForm: UseFormReturn<CompanyFormSchema>;
     onSaveDetails: (data: CompanyFormSchema) => void;
     onResendVerification: () => void;
@@ -142,7 +144,15 @@ export function DetailsTab({ currentCompany, companyForm, onSaveDetails, onResen
     );
 }
 
-function StatusItem({ label, status, icon: Icon, textTrue, textFalse }: any) {
+interface StatusItemProps {
+    label: string;
+    status: boolean;
+    icon: ComponentType<{ size?: number }>;
+    textTrue: string;
+    textFalse: string;
+}
+
+function StatusItem({ label, status, icon: Icon, textTrue, textFalse }: StatusItemProps) {
     return (
         <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
             <div className="flex items-center gap-3">

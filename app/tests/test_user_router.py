@@ -1,4 +1,3 @@
-import pytest
 from fastapi import status
 
 def test_read_users_me(client, auth_headers, test_user):

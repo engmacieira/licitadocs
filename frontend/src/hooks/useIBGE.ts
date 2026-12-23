@@ -11,7 +11,7 @@ interface City {
 
 export function useIBGE(selectedUf?: string) {
     const [ufs, setUfs] = useState<UF[]>([]);
-    const [cities, setCities] = useState<City[]>([]);
+    const [citiesByUf, setCitiesByUf] = useState<{ uf: string; items: City[] }>({ uf: '', items: [] });
 
     useEffect(() => {
         fetch('https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome')
@@ -22,14 +22,24 @@ export function useIBGE(selectedUf?: string) {
 
     useEffect(() => {
         if (!selectedUf) {
-            setCities([]);
             return;
         }
+        let cancelled = false;
         fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${selectedUf}/municipios?orderBy=nome`)
             .then(res => res.json())
-            .then(data => setCities(data))
+            .then((data: City[]) => {
+                if (!cancelled) {
+                    setCitiesByUf({ uf: selectedUf, items: data });
+                }
+            })
             .catch(err => console.error("Erro ao buscar Cidades:", err));
+
+        return () => {
+            cancelled = true;
+        };
     }, [selectedUf]);
+
+    const cities = selectedUf && citiesByUf.uf === selectedUf ? citiesByUf.items : [];
 
     return { ufs, cities };
 }

@@ -12,13 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.config import settings
+from app.core.context import user_id_var
 from app.models.user_model import UserRole, User, UserCompanyLink
 from app.repositories.user_repository import UserRepository
 
 # Configuração do esquema OAuth2 para integração automática com o Swagger UI
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-
-from app.core.context import user_id_var
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     """
@@ -135,8 +134,8 @@ def verify_company_access(
     link = db.query(UserCompanyLink).filter(
         UserCompanyLink.user_id == user.id,
         UserCompanyLink.company_id == company_id,
-        UserCompanyLink.is_active == True,
-        UserCompanyLink.deleted_at == None
+        UserCompanyLink.is_active.is_(True),
+        UserCompanyLink.deleted_at.is_(None)
     ).first()
 
     if not link:

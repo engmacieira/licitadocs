@@ -1,4 +1,3 @@
-import pytest
 from jose import jwt
 from app.core.config import settings
 from app.core.security import (
@@ -6,7 +5,6 @@ from app.core.security import (
     verify_password, 
     create_access_token,
 )
-from app.core.config import settings
 from datetime import timedelta
 
 def test_password_hashing():

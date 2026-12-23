@@ -1,14 +1,15 @@
 import { ArrowLeft, Clock, CheckCircle2, Send } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import type { InboxMessage } from '../../../types';
 
 /**
  * Propriedades do componente TicketChat.
  * @interface TicketChatProps
  */
 interface TicketChatProps {
-    activeTicket: any;
-    activeThread: any[];
+    activeTicket: InboxMessage;
+    activeThread: InboxMessage[];
     replyText: string;
     setReplyText: (text: string) => void;
     handleReply: (e: React.FormEvent) => void;
@@ -44,7 +45,7 @@ export function TicketChat({ activeTicket, activeThread, replyText, setReplyText
                                 <div className="flex items-center gap-2 mb-1 opacity-80 text-[11px]">
                                     <span>{isMe ? 'Você' : msg.sender_name || 'Suporte LicitaDoc'}</span>
                                     <span className="ml-auto flex items-center gap-1">
-                                        <Clock className="h-3 w-3" /> {new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                        <Clock className="h-3 w-3" /> {new Date(msg.created_at ?? '').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                                     </span>
                                 </div>
                                 <p className="whitespace-pre-wrap">{msg.content}</p>

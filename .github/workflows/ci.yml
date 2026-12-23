@@ -42,8 +42,10 @@ jobs:
             backend:
               - 'app/**'
               - 'alembic/**'
+              - 'alembic.ini'
               - 'pyproject.toml'
               - 'uv.lock'
+              - '.python-version'
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
@@ -112,13 +114,7 @@ jobs:
       - name: Install Dependencies
         run: uv sync --frozen
 
-      - name: Ruff Critical Checks (Syntax & Undefined Names)
-        run: uv run ruff check --select E9,F63,F7,F82 --output-format=github app alembic
-
-      # Dívida técnica: 282 apontamentos legados de Ruff em app/ e alembic/.
-      # Mantido em modo informativo até limpeza do backlog; remover `continue-on-error` após zerar.
-      - name: Ruff Full Lint (Advisory)
-        continue-on-error: true
+      - name: Ruff Lint
         run: uv run ruff check --output-format=github app alembic
 
       - name: Validate Single Alembic Head
@@ -221,11 +217,8 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      # Dívida técnica: 432 erros e 7 warnings legados de ESLint (majoritariamente no-explicit-any em testes).
-      # Mantido em modo informativo até limpeza do backlog; remover `continue-on-error` após zerar.
-      - name: Run ESLint (Advisory)
+      - name: Run ESLint
         working-directory: frontend
-        continue-on-error: true
         run: npm run lint
 
       - name: Typecheck & Production Build

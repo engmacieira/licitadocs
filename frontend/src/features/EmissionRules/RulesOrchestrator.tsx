@@ -51,10 +51,10 @@ export function RulesOrchestrator() {
             setRules(rulesData);
 
             // Achata as categorias numa lista única de DocumentTypeDTO
-            const allTypes = categoriesData.flatMap((category: any) => category.types || []);
+            const allTypes = categoriesData.flatMap((category) => category.types || []);
             setDocTypes(allTypes);
 
-        } catch (error) {
+        } catch {
             toast.error("Erro ao carregar dados dos diretórios.");
         } finally {
             setLoading(false);

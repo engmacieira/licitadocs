@@ -1,10 +1,7 @@
 import pytest
-import os
 from io import BytesIO
 from unittest.mock import patch, MagicMock
-from fastapi import status
 from app.models.certificate_model import CertificateStatus
-from app.repositories.document_repository import DocumentRepository
 
 @pytest.mark.asyncio
 async def test_upload_invalid_magic_number(client, auth_headers, test_company):

@@ -1,14 +1,16 @@
 import { Building2, Briefcase, ArrowRight } from 'lucide-react';
+import type { UseFormRegister } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
+import type { RegisterFormData } from '../../../schemas/registerSchema';
 
 /**
  * Propriedades para o componente Step1Company.
  * @interface Step1CompanyProps
  */
 interface Step1CompanyProps {
-    register: any;
-    errors: any;
+    register: UseFormRegister<RegisterFormData>;
+    errors: Partial<Record<keyof RegisterFormData, { message?: string }>>;
     handleCnpjChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     nextStep: () => void;
 }

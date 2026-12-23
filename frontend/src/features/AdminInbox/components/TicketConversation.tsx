@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom';
 import { MessageSquare, Building2, ExternalLink, User, CheckCircle2, Clock, Send } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import type { InboxMessage } from '../../../types';
 
 /**
  * Propriedades do componente TicketConversation.
  * @interface TicketConversationProps
  */
 interface TicketConversationProps {
-    activeTicket: any;
-    activeThread: any[];
+    activeTicket?: InboxMessage | null;
+    activeThread: InboxMessage[];
     replyText: string;
     setReplyText: (text: string) => void;
     handleReply: (e: React.FormEvent) => void;
@@ -73,7 +74,7 @@ export function TicketConversation({
                                     <User className="h-3 w-3" />
                                     <span>{isAdminReply ? 'Você (Suporte)' : msg.sender_name}</span>
                                     <span className="ml-auto flex items-center gap-1">
-                                        <Clock className="h-3 w-3" /> {new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                        <Clock className="h-3 w-3" /> {new Date(msg.created_at ?? '').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                                     </span>
                                 </div>
                                 <p className="text-sm whitespace-pre-wrap">{msg.content}</p>

@@ -1,6 +1,5 @@
-import pytest
 from fastapi import status
-from app.models.user_model import UserRole, UserCompanyRole
+from app.models.user_model import UserCompanyRole
 from app.repositories.company_repository import CompanyRepository
 
 def test_get_company_by_id_success(client, auth_headers, test_company):

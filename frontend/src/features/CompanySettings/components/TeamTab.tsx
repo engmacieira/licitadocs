@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 
 import { Button } from '../../../components/ui/Button';
 import { companyService } from '../../../services/companyService';
-import type { MemberResponse } from '../../../types';
+import type { AuthUser, MemberResponse } from '../../../types';
 
 /**
  * Propriedades do componente TeamTab.
@@ -14,7 +14,7 @@ interface TeamTabProps {
     team: MemberResponse[];
     currentCompanyId: string;
     loadTeamData: () => void;
-    user: any;
+    user: Partial<AuthUser> | null;
 }
 
 /**
@@ -37,7 +37,7 @@ export function TeamTab({ team, currentCompanyId, loadTeamData, user }: TeamTabP
             toast.success("Convite enviado!", { description: res?.message });
             setInviteEmail("");
             loadTeamData();
-        } catch (error) {
+        } catch {
             toast.error("Falha ao enviar convite.");
         } finally {
             setInviting(false);
@@ -61,7 +61,7 @@ export function TeamTab({ team, currentCompanyId, loadTeamData, user }: TeamTabP
             toast.success(`Permissão atualizada!`);
             setEditingMember(null);
             loadTeamData();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao atualizar permissão.");
         } finally {
             setIsUpdatingRole(false);
@@ -84,7 +84,7 @@ export function TeamTab({ team, currentCompanyId, loadTeamData, user }: TeamTabP
             await companyService.removeMember(currentCompanyId, member.user_id);
             toast.success("Membro removido!", { id: toastId });
             loadTeamData();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao remover membro.");
         }
     };

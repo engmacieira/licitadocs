@@ -27,7 +27,7 @@ export function ForgotPasswordPage() {
             setStatus('success');
             // Backend returns a generic message for security (anti-enumeration)
             setMessage(res.data.message || 'Se o e-mail estiver cadastrado, as instruções foram enviadas.');
-        } catch (error: any) {
+        } catch {
             // Even on error, we might want to show success for anti-enumeration
             // but the backend handles this by returning 200.
             // If it returns an actual error (e.g. 500), we handle it.

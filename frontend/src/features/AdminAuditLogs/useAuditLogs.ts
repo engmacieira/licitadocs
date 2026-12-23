@@ -13,7 +13,7 @@ export function useAuditLogs(initialFilters: AuditLogFilters = { skip: 0, limit:
         try {
             const result = await adminService.getAuditLogs(currentFilters);
             setData(result);
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("Erro ao buscar logs de auditoria:", error);
             toast.error("Falha ao carregar os logs de auditoria. Tente novamente.");
         } finally {

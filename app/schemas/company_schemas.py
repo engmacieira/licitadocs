@@ -4,9 +4,8 @@ Define a estrutura de dados para o Ciclo de Vida do Tenant (Empresa).
 Inclui validações rigorosas de CNPJ/CPF e gestão de membros da equipe.
 """
 
-import re
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict, field_validator, EmailStr
 from app.models.user_model import UserCompanyRole
 
@@ -47,14 +46,16 @@ class CompanyBase(BaseModel):
     @field_validator('responsavel_cpf', mode='before')
     @classmethod
     def validate_responsavel_cpf(cls, v: str) -> Optional[str]:
-        if not v: return None
+        if not v:
+            return None
         return validar_matematica_cpf(v)
 
     @field_validator('cnpj', mode='before')
     @classmethod
     def validate_cnpj(cls, v: str) -> str:
         """Validação matemática de CNPJ via utilitário centralizado."""
-        if not v: raise ValueError('CNPJ é obrigatório')
+        if not v:
+            raise ValueError('CNPJ é obrigatório')
         return validar_matematica_cnpj(v)
 
 class CompanyCreate(CompanyBase):
@@ -83,7 +84,8 @@ class CompanyUpdateClient(BaseModel):
     @field_validator('responsavel_cpf', mode='before')
     @classmethod
     def validate_responsavel_cpf(cls, v: str) -> Optional[str]:
-        if not v: return None
+        if not v:
+            return None
         return validar_matematica_cpf(v)
 
 class CompanyUpdateAdmin(CompanyUpdateClient):
@@ -146,7 +148,8 @@ class CompanyMemberInvite(BaseModel):
     @field_validator('cpf', mode='before')
     @classmethod
     def validate_cpf(cls, v: str) -> Optional[str]:
-        if not v: return None
+        if not v:
+            return None
         return validar_matematica_cpf(v)
 
 class MemberResponse(BaseModel):

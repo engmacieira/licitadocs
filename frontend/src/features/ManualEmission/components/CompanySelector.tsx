@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import type { EmissionRuleDTO } from '../../../types';
+import type { Company, EmissionRuleDTO } from '../../../types';
 
 /**
  * Propriedades do componente CompanySelector.
@@ -7,7 +7,7 @@ import type { EmissionRuleDTO } from '../../../types';
  */
 interface CompanySelectorProps {
     /** Lista completa de empresas carregadas da API. */
-    companies: any[];
+    companies: Array<Pick<Company, 'id' | 'cnpj'> & Partial<Company>>;
     /** ID da empresa atualmente selecionada. */
     selectedCompanyId: string;
     /** Função para atualizar a empresa selecionada no orquestrador. */

@@ -1,12 +1,13 @@
+import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
-export const PDFDownloadLink = ({ children }: any) => children({ loading: false });
-export const PDFViewer = ({ children }: any) => children;
-export const Document = ({ children }: any) => children;
-export const Page = ({ children }: any) => children;
-export const Text = ({ children }: any) => children;
-export const View = ({ children }: any) => children;
-export const StyleSheet = { create: (s: any) => s };
+export const PDFDownloadLink = ({ children }: { children: (state: { loading: boolean }) => ReactNode }) => children({ loading: false });
+export const PDFViewer = ({ children }: { children?: ReactNode }) => children;
+export const Document = ({ children }: { children?: ReactNode }) => children;
+export const Page = ({ children }: { children?: ReactNode }) => children;
+export const Text = ({ children }: { children?: ReactNode }) => children;
+export const View = ({ children }: { children?: ReactNode }) => children;
+export const StyleSheet = { create: <T extends Record<string, unknown>>(s: T): T => s };
 export const Font = { register: vi.fn() };
 
 export default {

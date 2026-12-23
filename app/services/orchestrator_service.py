@@ -7,7 +7,6 @@ e dispara os crawlers correspondentes para cada empresa ativa.
 import uuid
 import logging
 from datetime import datetime
-from pathlib import Path
 
 from app.core.database import SessionLocal
 from app.models.document_automation_model import DocumentAutomationConfig
@@ -39,7 +38,7 @@ class OrchestratorService:
         try:
             # 1. Busca robôs ativos e NÃO deletados
             active_configs = db.query(DocumentAutomationConfig).filter(
-                DocumentAutomationConfig.is_automatable == True,
+                DocumentAutomationConfig.is_automatable.is_(True),
                 DocumentAutomationConfig.strategy_name.isnot(None),
                 DocumentAutomationConfig.deleted_at.is_(None) # Soft Delete Check
             ).all()
@@ -58,7 +57,8 @@ class OrchestratorService:
                 type_id = config.document_type_id
                 
                 for company in companies:
-                    if not company.cnpj: continue 
+                    if not company.cnpj:
+                        continue
                         
                     # Verificação de Recorrência: Busca a última certidão válida
                     ultimo_doc = db.query(Certificate).filter(

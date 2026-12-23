@@ -1,5 +1,5 @@
-import pytest
-from app.schemas.message_schemas import MessageCreate, MessageBroadcast, MessageResponse
+from app.schemas.message_schemas import MessageCreate, MessageBroadcast
+from app.models.company_model import Company
 from app.models.message_model import Message
 from sqlalchemy.orm import Session
 
@@ -25,8 +25,6 @@ def test_message_broadcast_validation():
     }
     broadcast = MessageBroadcast(**data)
     assert broadcast.send_to_all is True
-
-from app.models.company_model import Company
 
 def test_message_persistence(db_session: Session, cnpj_valido, schema_tester):
     """Verifica persistência de mensagem no banco (DRY)."""

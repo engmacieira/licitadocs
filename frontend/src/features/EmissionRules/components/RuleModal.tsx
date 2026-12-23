@@ -6,8 +6,8 @@ import { toast } from 'sonner';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { emissionRuleService } from '../../../services/emissionRuleService';
-import type { EmissionRuleCreatePayload, EmissionRuleDTO } from '../../../types';
-import type { DocumentTypeDTO } from '../../../types';
+import type { EmissionRuleCreatePayload, EmissionRuleDTO, DocumentTypeDTO } from '../../../types';
+import { getApiErrorRawDetail } from '../../../utils/apiError';
 import type { ScopeTab } from '../RulesOrchestrator';
 
 interface IBGEUF { sigla: string; nome: string; }
@@ -143,9 +143,9 @@ export function RuleModal({ isOpen, onClose, onSuccess, activeTab, editingRule, 
 
             onSuccess();
             onClose();
-        } catch (error: any) {
-            const detail = error.response?.data?.detail;
-            if (Array.isArray(detail)) {
+        } catch (error: unknown) {
+            const detail = getApiErrorRawDetail(error);
+            if (Array.isArray(detail) && detail.length > 0) {
                 const fieldName = detail[0].loc[detail[0].loc.length - 1];
                 toast.error(`Verifique o campo "${fieldName}": ${detail[0].msg}`);
             } else if (typeof detail === 'string') {

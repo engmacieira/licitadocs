@@ -1,7 +1,6 @@
 import pytest
 from datetime import date
-from unittest.mock import MagicMock, patch
-from sqlalchemy.exc import SQLAlchemyError, IntegrityError
+from unittest.mock import MagicMock
 from app.repositories.ai_quota_repository import AIQuotaRepository
 from app.models.ai_usage_model import AIUsage
 

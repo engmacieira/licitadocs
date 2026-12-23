@@ -2,7 +2,7 @@
 Router do Dashboard (Estatísticas e Gráficos).
 Fornece os indicadores para a página inicial do Administrador e do Cliente.
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional
 

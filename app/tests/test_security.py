@@ -4,9 +4,8 @@ from datetime import timedelta, datetime, timezone
 from jose import jwt
 from app.core.config import settings
 from app.core.security import create_access_token
-from app.models.user_model import User, UserCompanyLink, UserCompanyRole, UserRole
+from app.models.user_model import UserCompanyLink, UserCompanyRole
 from app.models.document_model import Document
-from app.repositories.document_repository import DocumentRepository
 from app.tests.conftest import generate_valid_cpf, generate_valid_cnpj
 
 @pytest.fixture

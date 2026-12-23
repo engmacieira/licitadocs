@@ -70,7 +70,7 @@ export function useDocumentVault() {
             await documentService.deleteDocument(doc.id);
             toast.success("Documento excluído com sucesso!");
             loadDocuments(selectedCompanyId);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao excluir o documento.");
         }
     };
@@ -82,7 +82,7 @@ export function useDocumentVault() {
             await documentService.updateDocument(doc.id, { status: 'archived' });
             toast.success("Documento armazenado com sucesso!");
             loadDocuments(selectedCompanyId);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao arquivar o documento.");
         }
     };
@@ -95,7 +95,7 @@ export function useDocumentVault() {
             await companyService.update(selectedCompanyId, { pending_docs_notes: pendingNotes });
             toast.success("Pendências salvas! O cliente poderá ver estes avisos.");
             setCompanies(prev => prev.map(c => c.id === selectedCompanyId ? { ...c, pending_docs_notes: pendingNotes } : c));
-        } catch (error) {
+        } catch {
             toast.error("Erro ao salvar pendências.");
         } finally {
             setIsSavingNotes(false);
@@ -106,7 +106,7 @@ export function useDocumentVault() {
     const handleDownloadClientDoc = async (docId: string, filename: string) => {
         try {
             await documentService.downloadDocument(docId, filename);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar documento.");
         }
     };
