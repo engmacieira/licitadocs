@@ -49,7 +49,13 @@ from app.models.payment_model import PaymentEvent
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
-DATABASE_URL = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
+    engine = create_engine(DATABASE_URL)
+
+    # No início da sessão, limpamos tudo
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    yield engine
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
