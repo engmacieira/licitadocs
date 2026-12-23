@@ -17,7 +17,7 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
   - [Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/Dockerfile) (backend FastAPI)
   - [frontend/Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/frontend/Dockerfile) e [frontend/nginx.conf](file:///e:/Projetos%20VSCODE/licitadocs/frontend/nginx.conf)
   - [docker-compose.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.yml), [docker-compose.test.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.test.yml)
-- **Testes Backend:** [pytest.ini](file:///e:/Projetos%20VSCODE/licitadocs/pytest.ini), [app/tests/conftest.py](file:///e:/Projetos%20VSCODE/licitadocs/app/tests/conftest.py).
+- **Testes Backend:** `pyproject.toml` (`[tool.pytest.ini_options]`), `app/tests/conftest.py`.
 - **Testes Frontend & E2E:**
   - [frontend/package.json](file:///e:/Projetos%20VSCODE/licitadocs/frontend/package.json), [frontend/vite.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/vite.config.ts), [frontend/src/test/setup.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/test/setup.ts)
   - [frontend/playwright.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/playwright.config.ts), [frontend/e2e/auth-and-upload.spec.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/e2e/auth-and-upload.spec.ts)
@@ -28,16 +28,16 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 ### 1. Pipeline CI/CD (`.github/workflows/ci.yml`)
 - **Gatilhos:** `push` com `branches-ignore: [main, develop]` e `pull_request` para `[main, develop]`, ambos filtrados por `paths: ['app/**', 'frontend/**', '.github/workflows/ci.yml']`.
 - **Job `backend-tests` (`ubuntu-latest`):**
-  - Python `3.11`, serviço `postgres:15` na porta `5435:5432` (`licitadocs_test`, `--tmpfs /var/lib/postgresql/data`).
+  - Python `3.12` via `uv` (`astral-sh/setup-uv@v4` + `uv sync --frozen`), serviço `postgres:15` na porta `5435:5432` (`licitadocs_test`, `--tmpfs /var/lib/postgresql/data`).
   - Variáveis: `ENV="test"`, `DATABASE_URL="postgresql://postgres:postgres@localhost:5435/licitadocs_test"`, além de `SUPABASE_URL`, `SUPABASE_KEY` e `GOOGLE_API_KEY` via `secrets`.
-  - Instala `requirements.txt` + `pytest pytest-split pytest-asyncio`, roda `alembic upgrade head` e executa `python -m pytest --splits 4 --group <1..4>` (`fail-fast: false`).
+  - Roda `uv run alembic upgrade head` e executa `uv run pytest --splits 4 --group <1..4>` (`fail-fast: false`).
 - **Job `frontend-tests` (`ubuntu-latest`):**
   - Node `20`, `npm ci` em `frontend/` e `npx vitest run --shard=<1..3>/3` (`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` via `secrets`).
   - Playwright E2E ainda não possui job dedicado no `ci.yml`.
 
-### 2. QA Backend (`pytest.ini` & `app/tests/conftest.py`)
-- `pytest.ini` define `asyncio_mode = auto`, markers `slow` e `asyncio`, e filtra `DeprecationWarning` de Google GenAI e Supabase.
-- `conftest.py` carrega `.env.test` (`override=True`) e aborta (`pytest.exit`) se `DATABASE_URL` não estiver definida (PostgreSQL obrigatório; SQLite proibido).
+### 2. QA Backend (`pyproject.toml` & `app/tests/conftest.py`)
+- `pyproject.toml` (`[tool.pytest.ini_options]`) define `pythonpath = ["."]`, `asyncio_mode = "auto"`, markers `slow` e `asyncio`, e filtra `DeprecationWarning` de Google GenAI e Supabase.
+- `conftest.py` carrega `.env.test` com `override=False` (preservando variáveis injetadas pelo Doppler/CI), aborta (`pytest.exit`) se `ENV` for `production`/`prd`, se `DATABASE_URL` não estiver definida ou se apontar para `supabase` (PostgreSQL `dev`/teste obrigatório; SQLite proibido), e força `ENV=test` removendo `SENTRY_DSN` e `REDIS_URL` antes de importar `app.*`.
 - `setup_db` (`scope="session", autouse=True`) executa `Base.metadata.drop_all` e `create_all`; `db_session` faz `rollback()` ao final de cada teste.
 - `client` faz override de `get_db` e desativa rate limiting (`limiter.enabled = False`).
 - Fixtures DRY disponíveis: `generate_valid_cpf`, `generate_valid_cnpj`, `test_user`, `auth_headers`, `test_company`, `test_category`, `test_doc_type`, `test_emission_rule`, `admin_user`, `admin_headers`.
@@ -52,10 +52,10 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
   - `baseURL` usa `PLAYWRIGHT_BASE_URL` (padrão `http://localhost:5173`); `webServer` roda `npm run dev` (desativado se `PLAYWRIGHT_SKIP_WEBSERVER=true`).
   - `frontend/e2e/auth-and-upload.spec.ts` intercepta APIs via `page.route` (`/auth/token`, `/users/me`, `/users/me/companies`, `/documents/**`, `/companies/`, `/documents/types`, `/documents/upload`), cria JWT sintético (`createMockJwt`) para `jwt-decode` no `AuthContext` e injeta `@LicitaDoc:token` e `@LicitaDoc:companyId` no `localStorage`.
 
-### 4. Infraestrutura Docker & Nginx
-- **Backend (`Dockerfile`):** `python:3.11-slim`, `WORKDIR /src`, instala `requirements.txt`, copia `app/`, `alembic.ini` e `alembic/`, expõe `8000` e inicia `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+### 4. Infraestrutura Docker & Nginx (Opcional no Desenvolvimento Local)
+- **Backend (`Dockerfile`):** `python:3.12-slim` com binário `uv` (`uv sync --frozen --no-dev --no-install-project`), `WORKDIR /src`, copia `app/`, `alembic.ini` e `alembic/`, expõe `8000` e inicia `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 - **Frontend (`frontend/Dockerfile` & `frontend/nginx.conf`):** Build multi-stage (`node:22-alpine` -> `nginx:alpine`), porta `80`, fallback SPA `try_files $uri $uri/ /index.html;` e cache de `6M` para assets estáticos.
-- **Compose:**
+- **Compose (Opcional — desenvolvimento local usa Neon via Doppler, sem Docker obrigatório para banco ou Redis):**
   - `docker-compose.yml`: `db` (`postgres:15-alpine`, `licitadocs_db`, porta `5433:5432`, volume `postgres_data`).
   - `docker-compose.test.yml`: `db-test` (`postgres:15-alpine`, `licitadocs_db_test`, porta `5435:5432`, `tmpfs /var/lib/postgresql/data`, `healthcheck`).
 
@@ -68,8 +68,8 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 - **Quebrar mocks globais:** Não remover `mock_email_service` no `conftest.py` nem os mocks de `@react-pdf/renderer`, `docx` e `file-saver` em `frontend/src/test/setup.ts`.
 
 ## Checklist de Validação Antes de Concluir
-- [ ] Testes backend rodando contra PostgreSQL (`docker-compose.test.yml` na porta `5435` e `.env.test`), sem SQLite.
-- [ ] `cd frontend && npx vitest run` passando sem capturar arquivos de `frontend/e2e/`.
+- [ ] Testes backend rodando isolados via `doppler run -- uv run pytest` (sem SQLite, sem envio ao Sentry e sem tocar no Redis/Supabase).
+- [ ] `cd frontend && npx vitest run` e `npm run build` passando sem capturar arquivos de `frontend/e2e/` e sem envio para Sentry/PostHog.
 - [ ] `cd frontend && npm run type-check` e `npm run test:e2e` (quando aplicável a fluxos UI/E2E) validados.
 - [ ] Alterações em `ci.yml`, `Dockerfile` ou `docker-compose*.yml` mantêm compatibilidade com sharding, portas (`5433`/`5435`/`8000`/`80`) e `nginx.conf`.
 - [ ] Grafo atualizado (`graphify update .`) após mudança estrutural e issue atualizada no Linear.

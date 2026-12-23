@@ -30,7 +30,7 @@ O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (F
   * Documentação Swagger/ReDoc ocultada automaticamente quando `ENV=production`.
 * **Automação & Crawlers:** Motor baseado em *Strategy Pattern* (`CrawlerFactory` e `BaseCrawler`) com `httpx` e `playwright` para emissão/consulta (`CartaoCNPJCrawler`, `FGTSCrawlerV1`, `TSTCrawlerV1`) e orquestração em `OrchestratorService` (APScheduler desativado/comentado no `main.py` atual; detalhes em [docs/architecture.md](docs/architecture.md)).
 * **Inteligência Artificial:** SDK oficial do Google Gemini (`google-genai`, modelo `gemini-2.0-flash`) em `AIClient` + `AIService`, utilizando RAG sobre os documentos unificados do tenant e controle de cota diária (`DAILY_TOKEN_LIMIT = 30000`) via `AIQuotaRepository`.
-* **Observabilidade & Mensageria:** Sentry (`sentry-sdk`), `structlog`, envio de e-mails transacionais (`EmailService` via **Resend**, usando a chave legada `SMTP_PASSWORD`) e integração assíncrona com a API pública do PNCP (`PncpService`).
+* **Cache & Observabilidade:** Upstash Redis (`app/core/cache.py` via `rediss://` com TLS, inicialização *lazy*, timeout de 2s e fallback silencioso), Sentry (`app/core/sentry.py` com `sentry-sdk`, `send_default_pii=False` e sanitização de PII/tokens/CPF/CNPJ), `structlog`, envio de e-mails transacionais (`EmailService` via **Resend**, usando a chave legada `SMTP_PASSWORD`) e integração assíncrona com a API pública do PNCP (`PncpService`).
 
 ### Frontend (`frontend/`)
 * **Core:** React 19 (`19.2.0`), TypeScript (`~5.9.3`), Vite (`7.2.4`).
@@ -40,25 +40,33 @@ O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (F
 * **Padrão Arquitetural:** Orchestrator/Feature (`src/pages/` → `src/features/` → `src/services/` + `src/hooks/` + `src/types/`).
 * **Testes:** Vitest (`^4.0.18`), React Testing Library e `jsdom`.
 
-### Infraestrutura & CI/CD
+### Infraestrutura, Ambientes & CI/CD
+* **Separação de Ambientes (`dev` vs `prd`):** O projeto opera exclusivamente com dois ambientes — **`dev`** (PostgreSQL **Neon**) e **`prd`** (PostgreSQL **Supabase**). **Não há ambiente `staging`** nem dependência de Docker local para desenvolvimento (incluindo banco e Redis).
 * **Containers:** `Dockerfile` (Python `3.12-slim` + `uv` + Uvicorn) e `frontend/Dockerfile` (*multi-stage build* Node 22 Alpine → Nginx Alpine com [frontend/nginx.conf](frontend/nginx.conf) configurado para fallback SPA `try_files`).
-* **Orquestração Local (Opcional):** `docker-compose.yml` (PostgreSQL 15 local) e `docker-compose.test.yml` (PostgreSQL 15 em `tmpfs` para testes rápidos).
+* **Orquestração Local (Totalmente Opcional):** `docker-compose.yml` (PostgreSQL 15 local) e `docker-compose.test.yml` (PostgreSQL 15 em `tmpfs`), caso deseje subir um banco local em container — não é obrigatório para desenvolver nem para Redis.
 * **Pipeline CI:** GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) executando testes em paralelo com `uv` (*matrix sharding*: 4 shards para `pytest` no backend com serviço `postgres:15` e 3 shards para `vitest` no frontend) em pushes de branches de trabalho e PRs para `main` e `develop`.
 
 #### Serviços e Infraestrutura Gerenciada
 
 | Serviço | Papel na Stack |
 | :--- | :--- |
-| **Render** | Hospedagem do Backend FastAPI (`prd`, via `Dockerfile` + `uv`) |
-| **Vercel** | Build e deploy contínuo do Frontend React/Vite (`prd`) |
+| **Render** (`licitadocs-api`) | Hospedagem do Backend FastAPI em produção (`prd`, via `Dockerfile` + `uv`); variáveis inseridas manualmente (sem sync automático do Doppler) |
+| **Vercel** (`licitadocs-web`) | Build e deploy contínuo do Frontend React/Vite em produção (`prd`), com variáveis `VITE_*` em `visibility: config` |
+| **Cloudflare** (`licitadocs.com.br`) | DNS e proteção de borda (Security.txt, Bot Fight Mode, TLS mínimo 1.2 e AI Labyrinth) |
 | **Supabase** | PostgreSQL oficial de produção (`prd`) + Storage privado (`documentos-usuarios`, `cofre-digital`) |
 | **Neon** | PostgreSQL serverless exclusivo para desenvolvimento local e testes (`dev`) |
-| **Doppler** | Cofre e injeção de variáveis de ambiente (projeto `licitadocs`: `dev` → Neon, `prd` → Supabase) |
-| **Bitwarden** | Cofre de senhas da equipe (e-mails donos das contas, logins, chaves mestras e recovery codes — fora do Git) |
+| **Upstash Redis** | Cache gerenciado do backend via `rediss://` (TLS), sem dependência de Docker local |
+| **Doppler** | Fonte única de verdade para variáveis de ambiente (projeto `licitadocs`: `dev` → Neon, `prd` → Supabase) |
+| **Bitwarden** | Cofre de backup da equipe (e-mails donos das contas, logins, chaves mestras, 2FA e recovery codes — fora do Git) |
 | **Resend** | E-mail transacional (`EmailService`, mantendo a chave legada `SMTP_PASSWORD`) |
-| **Cloudflare** | DNS e segurança do domínio `licitadocs.com.br` |
 | **Zoho Mail** | E-mail corporativo e caixas de entrada administrativas |
-| **Sentry** | Monitoramento de erros em tempo real (backend e frontend) |
+| **Sentry** | Captura de erros em tempo real no backend (`app/core/sentry.py`) e frontend (`frontend/src/lib/sentry.ts` + `ErrorBoundary`) |
+| **PostHog** | Analytics de produto no frontend (`frontend/src/lib/posthog.ts` + `PostHogPageView.tsx`), ativo apenas em produção |
+
+#### Observabilidade, Cache e Analytics (Guards e Segurança)
+* **Sentry (`app/core/sentry.py` e `frontend/src/lib/sentry.ts` + `ErrorBoundary`):** Captura erros de backend e frontend com `send_default_pii=False`, sanitização de dados sensíveis (`before_send`/`beforeSend` mascarando Bearer tokens, headers sensíveis, CPF/CNPJ e PII do usuário) e *sample rate* conservador (`0.1` em produção). Permanece desabilitado automaticamente em `ENV == "test"` / `MODE === "test"` ou quando o DSN está ausente.
+* **Upstash Redis (`app/core/cache.py`):** Cache via `rediss://` com TLS, inicialização *lazy*, timeout de 2s (`socket_connect_timeout` / `socket_timeout`) e fallback silencioso obrigatório quando ausente, em `ENV == "test"` ou em erro de rede/serialização. Usa namespace padronizado `licitadocs:{env}:{namespace}:{key}`, integrado em `GET /documents/types` (`catalog:document_types`, TTL padrão `300s`) com invalidação pós-`commit()` no repositório (`app/repositories/document_repository.py`).
+* **PostHog (`frontend/src/lib/posthog.ts` e `frontend/src/components/PostHogPageView.tsx`):** Analytics de produto ativo apenas em produção (bloqueado em `MODE === "test"` e fora de `PROD` sem opt-in `VITE_POSTHOG_ENABLED=true`). Configurado para LGPD com `person_profiles: 'identified_only'`, `disable_session_recording: true`, pageviews explícitos via `<PostHogPageView />`, autocapture restrito a `a`/`button` com `mask_all_text: true` e `mask_all_element_attributes: true`, e helpers *no-op* seguros (`trackEvent`, `identifyUser`, `resetPostHog`).
 
 ---
 
@@ -208,7 +216,9 @@ doppler run -- uv run alembic heads
 ```bash
 doppler run -- uv run pytest
 ```
-> No CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), a execução é distribuída com `pytest-split` (`uv run pytest --splits 4 --group <1..4>`). Caso queira rodar contra um PostgreSQL de testes local em Docker (`tmpfs` na porta `5435`), utilize `docker compose -f docker-compose.test.yml up -d`.
+> **Isolamento garantido:** `app/tests/conftest.py` força `ENV=test`, remove `SENTRY_DSN` e `REDIS_URL` antes de importar a aplicação e **aborta imediatamente** caso detecte `ENV=production/prd` ou `supabase` na `DATABASE_URL`. Assim, os testes nunca enviam eventos ao Sentry nem tocam no Redis ou no banco de produção.
+>
+> No CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), a execução é distribuída com `pytest-split` (`uv run pytest --splits 4 --group <1..4>`).
 
 #### D. Frontend (React + Vite)
 Consulte também o guia complementar em [frontend/README.md](frontend/README.md):
@@ -217,25 +227,35 @@ cd frontend && npm install && npm run dev
 ```
 A interface estará disponível em `http://localhost:5173`.
 
-**Checks e testes do Frontend** (a partir de `frontend/`):
+**Checks, testes e build do Frontend** (a partir de `frontend/`):
 ```bash
-npm run test        # Testes unitários e de componentes (Vitest)
+npx vitest run      # Testes unitários e de componentes (Vitest — sem envio para Sentry/PostHog)
 npm run coverage    # Cobertura de testes
 npm run type-check  # Checagem de tipos TypeScript
 npm run lint        # Lint (ESLint)
 npm run build       # Build de produção
 ```
+> Em `MODE=test`, tanto `initSentry()` quanto `initPostHog()` retornam `false` (no-op), garantindo zero chamadas externas de telemetria durante a suíte Vitest.
 
-#### E. Docker Compose (Opcional — PostgreSQL Local)
+#### E. Docker Compose (Totalmente Opcional)
+O desenvolvimento local **não depende de Docker** (nem para PostgreSQL nem para Redis). Os arquivos `docker-compose.yml` (porta `5433`) e `docker-compose.test.yml` (`tmpfs` na porta `5435`) permanecem apenas como opção caso deseje subir um PostgreSQL local em container:
 ```bash
-# PostgreSQL 15 local na porta 5433 (docker-compose.yml)
 docker compose up -d
 ```
 
-### 4. Referência de Variáveis de Ambiente (Doppler)
-O projeto utiliza **dois ambientes principais no Doppler** (projeto `licitadocs`):
+### 4. Referência de Variáveis de Ambiente (Doppler, Render e Vercel)
+O projeto utiliza **Doppler** (projeto `licitadocs`, apenas `dev` e `prd` — sem `staging`) como fonte única de verdade e **Bitwarden** como cofre de backup:
 * **`dev`** → Banco **Neon** (desenvolvimento local e testes)
 * **`prd`** → Banco **Supabase** (produção)
+
+#### Matriz de Destino em Produção (`Render` vs `Vercel`)
+* **Apenas Backend — Render (`licitadocs-api`, inserção manual, sem sync automático do Doppler):**
+  * `SENTRY_DSN`, `REDIS_URL` (`rediss://...` com TLS)
+  * Opcionais: `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` (`0.1`), `SENTRY_PROFILES_SAMPLE_RATE` (`0.0`), `REDIS_CACHE_TTL_SECONDS` (`300`)
+* **Apenas Frontend — Vercel (`licitadocs-web`, `visibility: config` para prefixo `VITE_`):**
+  * `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`
+  * Opcionais: `VITE_POSTHOG_HOST` (`https://us.i.posthog.com`), `VITE_POSTHOG_ENABLED`, `VITE_SENTRY_ENV`, `VITE_SENTRY_RELEASE`, `VITE_SENTRY_TRACES_SAMPLE_RATE`, `VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE`, `VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE`
+* **Separação estrita:** **`REDIS_URL` nunca vai para a Vercel** e **`VITE_POSTHOG_KEY` / `VITE_SENTRY_DSN` nunca vão para o Render**.
 
 O arquivo [.env.example](.env.example) existe apenas como catálogo de documentação das chaves ativas utilizadas pela aplicação:
 
@@ -244,11 +264,12 @@ O arquivo [.env.example](.env.example) existe apenas como catálogo de documenta
 | **Ambiente & Infra** | `ENV` (`development`, `test`, `production`), `FRONTEND_URL`, `CORS_ORIGINS`, `ALLOWED_EXTENSIONS` |
 | **Banco de Dados & Storage** | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY` |
 | **Segurança & Auth (JWT/OAuth)** | `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `RESET_TOKEN_EXPIRE_MINUTES`, `SUPABASE_JWT_SECRET` |
-| **IA & Observabilidade** | `GOOGLE_API_KEY`, `SENTRY_DSN` |
+| **IA & Observabilidade (Backend)** | `GOOGLE_API_KEY`, `SENTRY_DSN`, `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILES_SAMPLE_RATE` |
+| **Cache (Upstash Redis — Backend)** | `REDIS_URL` (`rediss://...`), `REDIS_CACHE_TTL_SECONDS` (`300`) |
 | **E-mail Transacional (Resend)** | `EMAILS_FROM_NAME`, `SMTP_PASSWORD` *(API Key do Resend)*, `EMAILS_FROM_EMAIL`, `ADMIN_EMAIL_NOTIFICATIONS` |
 | **WhatsApp & Alertas (Evolution API)** | `WHATSAPP_ENABLED`, `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `WHATSAPP_INSTANCE`, `WHATSAPP_TIMEOUT_SECONDS`, `DOCUMENT_EXPIRATION_ALERT_DAYS` |
 | **Pagamentos (Infinite Pay)** | `INFINITEPAY_ENABLED`, `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY`, `INFINITEPAY_WEBHOOK_SECRET`, `INFINITEPAY_API_URL`, `INFINITEPAY_WEBHOOK_URL`, `INFINITEPAY_REDIRECT_URL`, `INFINITEPAY_TIMEOUT_SECONDS` |
-| **Frontend (Vite) & E2E** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, `VITE_COMING_SOON_MODE`, `VITE_PUBLIC_POSTHOG_KEY`, `VITE_PUBLIC_POSTHOG_HOST`, `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_SKIP_WEBSERVER` |
+| **Frontend (Vite / Vercel) & E2E** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, `VITE_COMING_SOON_MODE`, `VITE_SENTRY_DSN`, `VITE_SENTRY_ENV`, `VITE_SENTRY_RELEASE`, `VITE_SENTRY_TRACES_SAMPLE_RATE`, `VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE`, `VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_POSTHOG_ENABLED`, `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_SKIP_WEBSERVER` |
 
 ---
 

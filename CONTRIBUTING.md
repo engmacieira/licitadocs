@@ -43,7 +43,7 @@ Seguimos **Conventional Commits** em português do Brasil, referenciando a issue
 Antes de abrir ou solicitar revisão de um PR, execute e valide localmente:
 
 ### Backend
-- [ ] **Testes passando contra PostgreSQL:**
+- [ ] **Testes passando isolados contra PostgreSQL `dev` (Neon) — sem enviar eventos ao Sentry nem tocar no Redis/Supabase:**
   ```bash
   doppler run -- uv run pytest
   ```
@@ -54,12 +54,12 @@ Antes de abrir ou solicitar revisão de um PR, execute e valide localmente:
   *(Garanta que existe **apenas 1 head** ativo — nunca deixe múltiplos heads sem merge.)*
 
 ### Frontend (se houver alteração em `frontend/`)
-- [ ] **Checagem de tipos, lint, testes e build:**
+- [ ] **Checagem de tipos, lint, testes isolados (sem enviar eventos para Sentry/PostHog) e build:**
   ```bash
   cd frontend
   npm run type-check
   npm run lint
-  npm run test
+  npx vitest run
   npm run build
   ```
 
@@ -76,5 +76,6 @@ Antes de abrir ou solicitar revisão de um PR, execute e valide localmente:
 2. **NUNCA use `pip install` ou `requirements.txt`** — adicione dependências exclusivamente via `uv add` / `uv add --dev` para manter `pyproject.toml` e `uv.lock` sincronizados.
 3. **Toda nova variável de ambiente** deve:
    * Ser documentada com descrição clara no [.env.example](.env.example) (sem valores reais);
-   * Ser cadastrada no **Doppler** (projeto `licitadocs`, configs `dev` e `prd`).
+   * Ser cadastrada no **Doppler** (projeto `licitadocs`, configs `dev` e `prd` — sem `staging`), com backup de acessos no **Bitwarden**;
+   * Respeitar a separação de destino em produção: variáveis de backend (incluindo `SENTRY_DSN` e `REDIS_URL`) entram **manualmente** no **Render** (`licitadocs-api`), e variáveis `VITE_*` (`VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`, etc.) entram na **Vercel** (`licitadocs-web`, `visibility: config`). Nunca misture `REDIS_URL` na Vercel nem `VITE_*` no Render.
 4. **PostgreSQL obrigatório:** nunca utilize SQLite nem mesmo em testes automatizados.

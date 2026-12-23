@@ -11,8 +11,12 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 ## [Unreleased]
 
 ### Adicionado
+* **Observabilidade com Sentry (Backend e Frontend):** módulos `app/core/sentry.py` e `frontend/src/lib/sentry.ts` integrados ao `ErrorBoundary`, com `send_default_pii=False`, sanitização de PII/tokens/CPF/CNPJ (`before_send`/`beforeSend`), *sample rate* conservador (`0.1` em produção) e desativação automática em `ENV=test` / `MODE=test` ou sem DSN.
+* **Cache gerenciado com Upstash Redis (`app/core/cache.py`):** suporte a `rediss://` com TLS (sem Docker local), inicialização *lazy*, timeout de `2s`, fallback silencioso obrigatório em ausência/teste/erro, namespace `licitadocs:{env}:{namespace}:{key}` e integração em `GET /documents/types` com invalidação pós-`commit()` em `app/repositories/document_repository.py`.
+* **Analytics de produto com PostHog (`frontend/src/lib/posthog.ts` + `PostHogPageView.tsx`):** ativo apenas em produção (bloqueado em `test` e fora de `PROD` sem `VITE_POSTHOG_ENABLED=true`), `person_profiles: 'identified_only'`, `disable_session_recording: true`, autocapture restrito a `a`/`button` com mascaramento LGPD e helpers *no-op* (`trackEvent`, `identifyUser`, `resetPostHog`).
+* **Blindagem de isolamento em testes (`app/tests/conftest.py`):** bloqueio explícito contra execução com `ENV=production/prd` ou `DATABASE_URL` apontando para Supabase, além de limpeza automática de `SENTRY_DSN` e `REDIS_URL`.
 * Migração completa do backend e CI para **`uv`** (`pyproject.toml`, `uv.lock`, `.python-version` fixado em Python `3.12`) com `[dependency-groups]` (`dev`) e `[tool.pytest.ini_options]`.
-* Adoção do **Doppler** (`licitadocs` / `dev` e `prd`) como fonte oficial de segredos e variáveis de ambiente locais (`doppler run --`), eliminando a dependência de `.env` manual.
+* Adoção do **Doppler** (`licitadocs` / `dev` e `prd`, sem `staging`) como fonte oficial de segredos e variáveis de ambiente locais (`doppler run --`), com **Bitwarden** como cofre de backup, eliminando a dependência de `.env` manual e de Docker local.
 * Reestruturação da documentação para o padrão *Docs-as-Code*: criação de `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/architecture.md`, `docs/domain.md`, ADRs (`docs/adr/0001-uv-package-manager.md`, `docs/adr/0002-doppler-secrets.md`) e runbook operacional (`docs/runbooks/deploy-and-migrations.md`).
 * Configuração do **Graphify** via `uv tool install --python 3.12 graphifyy` e `.graphifyignore` enxuto.
 
