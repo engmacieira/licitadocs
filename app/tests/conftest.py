@@ -57,23 +57,6 @@ def setup_db():
 
     yield engine
 
-@pytest.fixture(scope="session", autouse=True)
-def setup_db():
-    if not DATABASE_URL:
-        pytest.exit("DATABASE_URL não configurada")
-
-    # Trava de segurança contra execução acidental em produção
-    if os.getenv("ENV") == "production" or "supabase" in DATABASE_URL.lower():
-        pytest.exit("ABORTADO: Proibido rodar pytest contra o banco de produção (Supabase)!")
-
-    engine = create_engine(DATABASE_URL)
-
-    # No início da sessão, limpamos tudo
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-
-    yield engine
-
 @pytest.fixture
 def db_session():
     engine = create_engine(DATABASE_URL)

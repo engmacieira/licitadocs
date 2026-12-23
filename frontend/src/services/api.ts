@@ -2,7 +2,13 @@ import axios from 'axios';
 import { toast } from 'sonner';
 
 /** URL base para as requisições, priorizando variáveis de ambiente. */
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+const API_URL =
+    import.meta.env.VITE_API_URL ||
+    (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000');
+
+if (import.meta.env.PROD && !API_URL) {
+    console.error('❌ ERRO DE CONFIGURAÇÃO: VITE_API_URL não foi definida para o build de produção.');
+}
 
 /** * Instância central do Axios configurada com timeout e baseURL.
  * Utilizada por todos os serviços da aplicação para garantir consistência.
