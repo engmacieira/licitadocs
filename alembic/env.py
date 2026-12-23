@@ -14,10 +14,9 @@ from alembic import context
 sys.path.append(os.getcwd())
 
 # ------------------------------------------------------------------
-# 2. Carregar variáveis de ambiente (.env)
+# 2. Importar configurações centralizadas (Doppler / env)
 # ------------------------------------------------------------------
-from dotenv import load_dotenv
-load_dotenv()
+from app.core.config import settings
 
 # ------------------------------------------------------------------
 # 3. Importar a Base e os Models
@@ -54,10 +53,12 @@ target_metadata = Base.metadata
 
 def get_url():
     """
-    Busca a URL do banco de dados.
-    Prioridade: Variável de ambiente DATABASE_URL ou DB_URL > Fallback SQLite
+    Retorna exclusivamente settings.DATABASE_URL (PostgreSQL).
+    Falha rápido se a variável não estiver configurada.
     """
-    return os.getenv("DATABASE_URL", os.getenv("DB_URL", "sqlite:///./licita_doc.db"))
+    if not settings.DATABASE_URL:
+        raise RuntimeError("DATABASE_URL não configurada para execução do Alembic.")
+    return settings.DATABASE_URL
 
 def run_migrations_offline() -> None:
     """Executa migrations no modo 'offline' (sem conexão, apenas gera SQL)."""
@@ -89,8 +90,6 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection, 
             target_metadata=target_metadata,
-            # Importante para SQLite (alterações de schema):
-            render_as_batch=True 
         )
 
         with context.begin_transaction():

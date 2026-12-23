@@ -3,28 +3,27 @@ Configurações Centrais do Sistema (Settings).
 Utiliza pydantic-settings para carregar e validar variáveis do .env.
 """
 
-from typing import Optional
+from typing import Literal, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     # ==========================================
     # 🌍 AMBIENTE E INFRAESTRUTURA
     # ==========================================
-    ENV: str
+    ENV: Literal["development", "test", "production"]
     FRONTEND_URL: str
     CORS_ORIGINS: str
-    STORAGE_PATH: Optional[str] = None
     ALLOWED_EXTENSIONS: list[str] = [".pdf"]
     
     # ==========================================
     # 🗄️ BANCO DE DADOS E SUPABASE
     # ==========================================
     DATABASE_URL: str
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
     SUPABASE_URL: Optional[str] = None
     SUPABASE_KEY: Optional[str] = None
     SUPABASE_JWT_SECRET: Optional[str] = None
-    BANCO_AWS: Optional[str] = None
-    SENHA_AWS: Optional[str] = None
     
     # ==========================================
     # 🔐 SEGURANÇA GERAL
@@ -38,9 +37,6 @@ class Settings(BaseSettings):
     # 🚀 INTEGRAÇÕES ATUAIS (Terceiros)
     # ==========================================
     GOOGLE_API_KEY: Optional[str] = None
-    GITHUB: Optional[str] = None
-    TELEGRAM_TOKEN: Optional[str] = None
-    TELEGRAM_CHAT_ID: Optional[str] = None
 
     # ==========================================
     # 👁️ OBSERVABILIDADE (Sentry)

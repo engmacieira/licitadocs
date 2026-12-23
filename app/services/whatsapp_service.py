@@ -59,6 +59,10 @@ class WhatsAppService:
         Retorna False de forma segura (sem lançar exceção) se desabilitado,
         sem credenciais, com telefone inválido ou em caso de falha de comunicação.
         """
+        if getattr(settings, "ENV", "development").lower() == "test":
+            logger.info("🧪 [WHATSAPP] Ambiente de teste: envio real bloqueado.")
+            return False
+
         if not settings.WHATSAPP_ENABLED:
             logger.warning("⚠️ [WHATSAPP] Serviço desabilitado (WHATSAPP_ENABLED=False). Envio ignorado.")
             return False

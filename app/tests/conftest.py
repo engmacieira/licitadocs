@@ -6,9 +6,29 @@ from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 
-# Carregar o arquivo .env.test
+# Carregar o arquivo .env.test (sem sobrescrever variáveis já injetadas pelo Doppler/CI)
 env_path = os.path.join(os.path.dirname(__file__), "../../.env.test")
-load_dotenv(env_path, override=True)
+load_dotenv(env_path, override=False)
+
+# ==============================================================================
+# 🛡️ TRAVA DE SEGURANÇA ANTES DE IMPORTAR `app.*`
+# Impede que imports de módulo inicializem engine/Sentry/Storage apontando para `prd`.
+# ==============================================================================
+_raw_env = (os.getenv("ENV") or "").strip().lower()
+if _raw_env in ("production", "prd"):
+    pytest.exit("ABORTADO: Proibido rodar pytest com ENV=production/prd!")
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    pytest.exit("DATABASE_URL não configurada")
+
+if "supabase" in DATABASE_URL.lower():
+    pytest.exit("ABORTADO: Proibido rodar pytest contra o banco de produção (Supabase)!")
+
+# Garante isolamento total do processo de testes antes do carregamento de `app.core.config`
+os.environ["ENV"] = "test"
+os.environ["DATABASE_URL"] = DATABASE_URL
+os.environ.pop("SENTRY_DSN", None)
 
 from app.core.database import Base, get_db
 from app.core.rate_limit import limiter
@@ -27,19 +47,14 @@ from app.models.ai_usage_model import AIUsage
 from app.models.pncp_lead_model import PncpLead
 from app.models.payment_model import PaymentEvent
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
-    if not DATABASE_URL:
-        pytest.exit("DATABASE_URL não configurada")
-    
     engine = create_engine(DATABASE_URL)
-    
+
     # No início da sessão, limpamos tudo
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    
+
     yield engine
 
 @pytest.fixture
@@ -215,22 +230,33 @@ def admin_headers(admin_user):
     return {"Authorization": f"Bearer {access_token}"}
 
 @pytest.fixture(autouse=True)
-def mock_email_service():
+def mock_email_service(request):
     """
-    Vacina Global de QA: Impede que qualquer e-mail real seja disparado 
+    Vacina Global de QA: Impede que qualquer e-mail ou WhatsApp real seja disparado
     acidentalmente durante a execução da suíte de testes inteira.
     """
-    # Fazemos o patch diretamente na origem (no Service), assim não importa
-    # qual Router chame o serviço, ele será interceptado!
-    with patch("app.services.email_service.EmailService.send_verification_email") as mock_verify, \
+    is_whatsapp_unit_test = "test_whatsapp_service" in str(request.node.fspath)
+
+    with patch("app.services.email_service.EmailService.send_email", return_value=False) as mock_send_email, \
+         patch("app.services.email_service.EmailService.send_verification_email") as mock_verify, \
          patch("app.services.email_service.EmailService.send_new_company_alert") as mock_alert, \
          patch("app.services.email_service.EmailService.send_password_reset_email") as mock_reset, \
          patch("app.services.email_service.EmailService.send_email_recovery_email") as mock_recovery:
-        
-        # O yield permite que o teste rode enquanto esses Mocks estão ativos
-        yield {
-            "verify": mock_verify,
-            "alert": mock_alert,
-            "reset": mock_reset,
-            "recovery": mock_recovery
-        }
+        if is_whatsapp_unit_test:
+            yield {
+                "send_email": mock_send_email,
+                "verify": mock_verify,
+                "alert": mock_alert,
+                "reset": mock_reset,
+                "recovery": mock_recovery,
+            }
+        else:
+            with patch("app.services.whatsapp_service.WhatsAppService.send_message", return_value=False) as mock_whatsapp:
+                yield {
+                    "send_email": mock_send_email,
+                    "verify": mock_verify,
+                    "alert": mock_alert,
+                    "reset": mock_reset,
+                    "recovery": mock_recovery,
+                    "whatsapp": mock_whatsapp,
+                }

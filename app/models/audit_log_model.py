@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, func, JSON
+from sqlalchemy import Column, String, DateTime, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.ext.declarative import declared_attr
 from sqlalchemy.orm import declarative_mixin
@@ -15,9 +15,9 @@ class AuditLog(Base):
     action = Column(String, nullable=False)
     user_id = Column(String, nullable=True, index=True)
 
-    # Suporte para PostgreSQL JSONB e fallback genérico para JSON
-    old_payload = Column(JSONB().with_variant(JSON(), 'sqlite'), nullable=True)
-    new_payload = Column(JSONB().with_variant(JSON(), 'sqlite'), nullable=True)
+    # PostgreSQL JSONB (SQLite é proibido no projeto)
+    old_payload = Column(JSONB, nullable=True)
+    new_payload = Column(JSONB, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     request_id = Column(String, index=True, nullable=True)

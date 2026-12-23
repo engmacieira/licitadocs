@@ -130,9 +130,14 @@ class PaymentService:
                     response.raise_for_status()
                     data = response.json()
             except httpx.HTTPError as exc:
+                detail_msg = (
+                    "Erro ao comunicar com o gateway de pagamento."
+                    if settings.ENV.lower() == "production"
+                    else f"Erro ao comunicar com Infinite Pay: {str(exc)}"
+                )
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=f"Erro ao comunicar com Infinite Pay: {str(exc)}",
+                    detail=detail_msg,
                 ) from exc
 
             checkout_url = data.get("url") or data.get("checkout_url") or data.get("link")
