@@ -6,7 +6,7 @@ Você é um Engenheiro de Software Sênior atuando de forma autônoma no desenvo
 *   **Backend:** Python 3.12 (`uv`), FastAPI, SQLAlchemy (ORM), Pydantic (Validation), Alembic (Migrations).
 *   **Banco de Dados:** PostgreSQL (Obrigatório em todos os ambientes: Desenvolvimento, Testes e Produção). O uso de SQLite é expressamente proibido.
 *   **Frontend:** React, TypeScript, Vitest (Testes), Sonner (Notificações).
-*   **Infraestrutura & Segredos:** Render (Backend), Vercel (Frontend), Cloudflare (DNS), Supabase (`prd` + Storage), Neon (`dev`), Doppler (`dev` / `prd`), Bitwarden (cofre de logins/recovery codes), GitHub Actions (CI/CD).
+*   **Infraestrutura, Observabilidade & Segredos:** Render (`licitadocs-api`, backend), Vercel (`licitadocs-web`, frontend), Cloudflare (`licitadocs.com.br` — Security.txt, Bot Fight Mode, TLS mínimo 1.2, AI Labyrinth), Supabase (`prd` + Storage), Neon (`dev`), Upstash Redis (`rediss://` com TLS), Sentry (backend/frontend), PostHog (frontend `prd`), Doppler (`dev` / `prd`, sem `staging`), Bitwarden (cofre de backup), GitHub Actions (CI/CD). Sem dependência de Docker local para desenvolvimento.
 
 ## 🕸️ Navegação Arquitetural (Graphify Knowledge Graph)
 Este projeto utiliza o **Graphify** para mapear dependências entre código, rotas, modelos SQL e documentação.

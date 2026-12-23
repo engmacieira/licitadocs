@@ -63,7 +63,7 @@ description: Diretrizes para prospecção de leads via PNCP (CRM administrativo 
 2. **Checkout Real vs. Sandbox (`PaymentService.create_checkout`):**
    - Gera `order_nsu = f"licita-{company_id[:8]}-{uuid4().hex[:12]}"` e usa `PLAN_PRICING_CENTS` (`PRO`: 19900 mensal / 199000 anual; `ENTERPRISE`: 49900 mensal / 499000 anual).
    - Com `INFINITEPAY_ENABLED=true` e `INFINITEPAY_HANDLE`, envia `POST {INFINITEPAY_API_URL}/invoices/public/checkout/links`.
-   - Sem integração habilitada: retorna `503` se `ENV == "production"`, ou URL sandbox (`/payment/success?order_nsu=...&mode=sandbox`) em dev/staging.
+   - Sem integração habilitada: retorna `503` se `ENV == "production"`, ou URL sandbox (`/payment/success?order_nsu=...&mode=sandbox`) em `dev`/`test`.
 3. **Autenticação de Webhook (`verify_webhook_signature`):**
    - Aceita HMAC-SHA256 em `X-InfinitePay-Signature` (com ou sem `sha256=`), `X-Webhook-Secret` ou `Authorization: Bearer` contra `INFINITEPAY_WEBHOOK_SECRET`.
    - Segredo vazio só é aceito quando `ENV != "production"`.

@@ -8,9 +8,9 @@ Este documento consolida a visão arquitetural, as camadas do sistema, o modelo 
 
 ```mermaid
 flowchart TD
-    User["Usuário / Navegador"] -->|HTTPS| CF["Cloudflare (DNS & Segurança - licitadocs.com.br)"]
-    CF --> Vercel["Vercel (Frontend React + Vite)"]
-    Vercel -->|REST API + JWT + X-Request-ID| Render["Render (Backend FastAPI - Python 3.12 + uv)"]
+    User["Usuário / Navegador"] -->|HTTPS TLS >= 1.2| CF["Cloudflare (DNS & Borda - licitadocs.com.br)"]
+    CF --> Vercel["Vercel (licitadocs-web - React + Vite)"]
+    Vercel -->|REST API + JWT + X-Request-ID| Render["Render (licitadocs-api - FastAPI Python 3.12 + uv)"]
 
     subgraph Backend["Backend (app/)"]
         MW["Middlewares (Audit, PayloadLimit, CorrelationID, RateLimit)"]
@@ -18,12 +18,16 @@ flowchart TD
         Services["services/ (Regras de Negócio + Crawlers + IA)"]
         Repos["repositories/ (BaseRepository + SQLAlchemy)"]
         Models["models/ + schemas/ (ORM + Pydantic)"]
+        Cache["core/cache.py (Upstash Redis Lazy + Fallback)"]
         MW --> Routers --> Services --> Repos --> Models
+        Routers --> Cache
+        Repos -->|Invalidação pós-commit| Cache
     end
 
     Render --> MW
     Models -->|prd| SupaDB[("Supabase PostgreSQL (prd)")]
     Models -->|dev / testes| NeonDB[("Neon PostgreSQL Serverless (dev)")]
+    Cache -->|rediss:// TLS| Upstash[("Upstash Redis")]
     Services --> SupaStorage["Supabase Storage Privado & OAuth"]
     Services --> Resend["Resend (E-mails Transacionais)"]
     Services --> Gemini["Google Gemini API (AI Concierge RAG)"]
@@ -33,17 +37,17 @@ flowchart TD
 
     Render --> Sentry["Sentry (Erros Backend/Frontend)"]
     Vercel --> Sentry
-    Vercel --> PostHog["PostHog (Analytics)"]
+    Vercel --> PostHog["PostHog (Analytics - prd)"]
 
-    Doppler["Doppler (licitadocs: dev / prd)"] -.->|Injeta env vars| Render
-    Doppler -.->|Injeta env vars| Vercel
-    Bitwarden["Bitwarden (Cofre Fora do Git)"] -.->|Logins admin, 2FA & recovery codes| Doppler
+    Doppler["Doppler (licitadocs: dev / prd)"] -.->|Referência manual| Render
+    Doppler -.->|Config VITE_*| Vercel
+    Bitwarden["Bitwarden (Cofre de Backup Fora do Git)"] -.->|Logins admin, 2FA & recovery codes| Doppler
 ```
 
-* **Tráfego de Produção:** Usuário → **Cloudflare** (`licitadocs.com.br`) → **Vercel** (Frontend) → **Render** (Backend FastAPI).
-* **Persistência por Ambiente:** **Supabase** (PostgreSQL oficial `prd` + Storage privado) em produção; **Neon** (PostgreSQL serverless `dev`) em desenvolvimento local e testes.
-* **Comunicação & Observabilidade:** **Resend** para e-mails transacionais (`EmailService`), **Zoho Mail** para e-mail corporativo/administrativo, **Sentry** para erros em tempo real (backend e frontend) e **PostHog** para analytics no frontend.
-* **Segredos vs. Acessos:** **Doppler** injeta variáveis de runtime/build (`dev` e `prd`); **Bitwarden** armazena exclusivamente logins administrativos, chaves mestras, 2FA e recovery codes fora do repositório.
+* **Separação de Ambientes (`dev` vs `prd`):** O LicitaDocs opera apenas com dois ambientes — **`dev`** (**Neon** PostgreSQL) e **`prd`** (**Supabase** PostgreSQL). **Não existe ambiente `staging`** nem dependência de Docker local para desenvolvimento (nem para PostgreSQL nem para Redis).
+* **Tráfego e Borda de Produção:** Usuário → **Cloudflare** (`licitadocs.com.br` com Security.txt, Bot Fight Mode, TLS mínimo 1.2 e AI Labyrinth) → **Vercel** (`licitadocs-web`) → **Render** (`licitadocs-api`).
+* **Cache, Comunicação & Observabilidade:** **Upstash Redis** (`rediss://` com TLS) para cache do backend, **Resend** para e-mails transacionais (`EmailService`), **Zoho Mail** para e-mail corporativo/administrativo, **Sentry** para erros em tempo real (backend e frontend) e **PostHog** para analytics de produto no frontend (apenas em produção).
+* **Segredos vs. Backup:** **Doppler** (`dev` e `prd`) é a fonte única de verdade para variáveis de ambiente (inseridas manualmente no Render sem sync automático; configuradas com `visibility: config` para prefixo `VITE_` na Vercel); **Bitwarden** atua como cofre de backup de logins administrativos, chaves mestras, 2FA e recovery codes fora do repositório.
 
 ---
 
@@ -85,7 +89,22 @@ flowchart TD
 | **WhatsApp (Evolution API)** | `app/services/whatsapp_service.py`, `document_notification_service.py` | Alertas automáticos de vencimento/irregularidade com normalização de telefone BR e modo *no-op* quando desabilitado |
 | **Infinite Pay** | `app/services/payment_service.py`, `payment_router.py` | Checkout, consulta de status e webhooks idempotentes de assinatura (`PaymentEvent`) |
 | **Resend** | `app/services/email_service.py` | E-mails transacionais com templates Jinja2 via `BackgroundTasks` (usa a chave legada `SMTP_PASSWORD`) |
-| **Sentry & PostHog** | `app/main.py`, `frontend/src/` | Rastreamento de erros (backend/frontend) e telemetria de produto (frontend) |
+| **Upstash Redis** | `app/core/cache.py`, `document_router.py`, `document_repository.py` | Cache via `rediss://` (TLS) com inicialização *lazy*, timeout de 2s e fallback silencioso; integrado em `GET /documents/types` com invalidação pós-`commit()` |
+| **Sentry** | `app/core/sentry.py`, `frontend/src/lib/sentry.ts`, `ErrorBoundary.tsx` | Captura de erros em backend e frontend com sanitização PII (`send_default_pii=False`) e *sample rate* conservador (`0.1`) |
+| **PostHog** | `frontend/src/lib/posthog.ts`, `PostHogPageView.tsx` | Analytics de produto no frontend ativo apenas em produção, com mascaramento LGPD e helpers *no-op* |
+
+### Detalhamento das Integrações de Observabilidade, Cache e Analytics
+
+1. **Sentry (`app/core/sentry.py` e `frontend/src/lib/sentry.ts` + `frontend/src/components/ErrorBoundary.tsx`):**
+   * **Guards:** Desabilitado automaticamente quando `ENV == "test"` (backend) / `MODE === "test"` (frontend) ou quando o DSN está ausente/placeholder.
+   * **Privacidade & Custo:** `send_default_pii=False`, hooks `before_send` / `beforeSend` removendo headers sensíveis (`Authorization`, `Cookie`, `X-API-Key`, etc.), tokens Bearer, CPF/CNPJ formatados e PII de usuário (`email`, `ip_address`, `username`); `traces_sample_rate` conservador (`0.1` em produção) e `profiles_sample_rate` padrão `0.0`.
+2. **Upstash Redis (`app/core/cache.py`):**
+   * **Conexão & Resiliência:** Suporta `rediss://` com TLS gerenciado (sem depender de Docker local), inicialização *lazy* sob demanda, timeouts conservadores de `2s` (`socket_connect_timeout=2.0`, `socket_timeout=2.0`, `retry_on_timeout=False`) e **fallback silencioso obrigatório** (opera em modo *no-op* quando `REDIS_URL` está ausente, em `ENV == "test"` ou em qualquer erro de rede/serialização).
+   * **Chaves & Invalidação:** Namespace padronizado `licitadocs:{env}:{namespace}:{key}`. Integrado em `GET /documents/types` (`catalog:document_types`, TTL configurável via `REDIS_CACHE_TTL_SECONDS`, padrão `300s`) com chamada a `invalidate_cache("catalog", "document_types")` **pós-`commit()`** nas mutações de categorias e tipos em `app/repositories/document_repository.py`.
+3. **PostHog (`frontend/src/lib/posthog.ts` e `frontend/src/components/PostHogPageView.tsx`):**
+   * **Guards:** Ativo exclusivamente em produção — bloqueado em `MODE === "test"` e fora de `PROD`, salvo opt-in explícito `VITE_POSTHOG_ENABLED=true`.
+   * **LGPD & Controle:** `person_profiles: 'identified_only'`, `disable_session_recording: true`, `capture_pageview: false` (pageviews de SPA disparados explicitamente por `<PostHogPageView />`), autocapture restrito a `a`/`button` com `mask_all_text: true` e `mask_all_element_attributes: true`.
+   * **Helpers Seguros:** `trackEvent`, `identifyUser` e `resetPostHog` operam como *no-op* silencioso quando o PostHog não está inicializado.
 
 ---
 

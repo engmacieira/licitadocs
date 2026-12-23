@@ -1,6 +1,6 @@
 # 🎨 LicitaDocs Frontend
 
-> Interface SPA em React + TypeScript para o ecossistema **LicitaDocs**. Para visão geral do produto, arquitetura completa, Docker Compose e variáveis de ambiente, consulte o [README.md na raiz do repositório](../README.md).
+> Interface SPA em React + TypeScript para o ecossistema **LicitaDocs** (hospedada na **Vercel** como `licitadocs-web`, sob proteção de borda da **Cloudflare**). Para visão geral do produto, arquitetura completa, separação de ambientes (`dev` vs `prd`) e matriz de variáveis de ambiente, consulte o [README.md na raiz do repositório](../README.md).
 
 ---
 
@@ -31,7 +31,10 @@ npm install
 # Iniciar servidor de desenvolvimento (http://localhost:5173)
 npm run dev
 
-# Executar suíte de testes (Vitest)
+# Executar suíte de testes isolada (Vitest — sem envio para Sentry/PostHog)
+npx vitest run
+
+# Executar testes em modo watch
 npm run test
 
 # Executar testes com relatório de cobertura
@@ -46,6 +49,13 @@ npm run lint
 # Build de produção
 npm run build
 ```
+
+---
+
+## 👁️ Observabilidade e Analytics (Guards & LGPD)
+* **Sentry (`src/lib/sentry.ts` + `src/components/ErrorBoundary.tsx`):** Inicializado em `src/main.tsx` apenas fora de `MODE === 'test'` e com `VITE_SENTRY_DSN` configurado. Usa `sendDefaultPii: false`, sanitização de PII/tokens/CPF/CNPJ via `beforeSend` e *sample rate* conservador (`0.1` em produção).
+* **PostHog (`src/lib/posthog.ts` + `src/components/PostHogPageView.tsx`):** Ativo apenas em produção (bloqueado em `MODE === 'test'` e fora de `PROD` sem `VITE_POSTHOG_ENABLED=true`). Configurado com `person_profiles: 'identified_only'`, `disable_session_recording: true`, pageviews explícitos via `<PostHogPageView />`, autocapture restrito a `a`/`button` com mascaramento de texto/atributos para LGPD e helpers *no-op* (`trackEvent`, `identifyUser`, `resetPostHog`).
+* **Variáveis na Vercel (`visibility: config`):** `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` (`https://us.i.posthog.com`), `VITE_POSTHOG_ENABLED` (e opcionais `VITE_SENTRY_*`). Variáveis de backend como `REDIS_URL` nunca devem ser adicionadas na Vercel.
 
 ---
 
