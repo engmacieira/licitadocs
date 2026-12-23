@@ -4,6 +4,7 @@ Utiliza pydantic-settings para carregar e validar variáveis do .env.
 """
 
 from typing import Literal, Optional
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -42,6 +43,10 @@ class Settings(BaseSettings):
     # 👁️ OBSERVABILIDADE (Sentry)
     # ==========================================
     SENTRY_DSN: Optional[str] = None
+    SENTRY_RELEASE: Optional[str] = None
+    RENDER_GIT_COMMIT: Optional[str] = None
+    SENTRY_TRACES_SAMPLE_RATE: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    SENTRY_PROFILES_SAMPLE_RATE: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
     # ==========================================
     # 📦 SPRINT 28: INTEGRAÇÕES E COMUNICAÇÃO

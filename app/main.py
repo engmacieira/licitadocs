@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 # from apscheduler.schedulers.background import BackgroundScheduler
 
 # IMPORTAÇÃO DO SENTRY E DAS CONFIGURAÇÕES
-import sentry_sdk
 from app.core.config import settings
+from app.core.sentry import init_sentry
 
 # Importações de Base de Dados e Segurança
 from app.core.database import engine, Base
@@ -52,16 +52,7 @@ ENV = settings.ENV
 # INICIALIZAÇÃO DO SENTRY
 # ==========================================
 # Só inicia se a DSN estiver preenchida e fora do ambiente de testes.
-if settings.SENTRY_DSN and ENV != "test":
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=ENV,
-        # Performance Monitoring
-        traces_sample_rate=0.2 if ENV == "production" else 1.0,
-        # Profiling (Opcional, mede gargalos de CPU no código Python)
-        profiles_sample_rate=0.2 if ENV == "production" else 1.0,
-    )
-    print("✅ Sentry SDK inicializado com sucesso!")
+init_sentry(settings)
 
 # Missão 4: Ocultar o Swagger e OpenAPI JSON em Produção
 docs_config = {
