@@ -29,6 +29,7 @@ if "supabase" in DATABASE_URL.lower():
 os.environ["ENV"] = "test"
 os.environ["DATABASE_URL"] = DATABASE_URL
 os.environ.pop("SENTRY_DSN", None)
+os.environ.pop("REDIS_URL", None)
 
 from app.core.database import Base, get_db
 from app.core.rate_limit import limiter

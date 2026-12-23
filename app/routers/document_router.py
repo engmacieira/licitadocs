@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse, RedirectResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from app.core.cache import get_cache, set_cache
 from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.core.database import get_db
@@ -40,6 +41,10 @@ router = APIRouter(prefix="/documents", tags=["Gestão de Documentos (Cofre)"])
 # 🗂️ CATÁLOGO DE TIPOS (Admin & Frontend)
 # ==========================================
 
+CATALOG_CACHE_NAMESPACE = "catalog"
+CATALOG_DOCUMENT_TYPES_KEY = "document_types"
+
+
 @router.get(
     "/types", 
     response_model=List[DocumentCategoryResponse],
@@ -47,8 +52,23 @@ router = APIRouter(prefix="/documents", tags=["Gestão de Documentos (Cofre)"])
     description="Retorna todas as categorias ativas e os seus respetivos tipos para popular os menus do Frontend."
 )
 def get_document_types_catalog(db: Session = Depends(get_db)):
+    cached_catalog = get_cache(CATALOG_CACHE_NAMESPACE, CATALOG_DOCUMENT_TYPES_KEY)
+    if cached_catalog is not None:
+        return cached_catalog
+
     # Já protegido pelo repositório
-    return DocumentRepository.get_all_categories_with_types(db)
+    categories = DocumentRepository.get_all_categories_with_types(db)
+    serialized = [
+        DocumentCategoryResponse.model_validate(cat, from_attributes=True).model_dump(mode="json")
+        for cat in categories
+    ]
+    set_cache(
+        CATALOG_CACHE_NAMESPACE,
+        CATALOG_DOCUMENT_TYPES_KEY,
+        serialized,
+        ttl_seconds=settings.REDIS_CACHE_TTL_SECONDS,
+    )
+    return serialized
 
 # ==========================================
 # 📑 LISTAGEM E MONITORAMENTO DO COFRE

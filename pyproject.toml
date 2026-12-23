@@ -91,6 +91,7 @@ dependencies = [
     "python-jose==3.5.0",
     "python-multipart==0.0.21",
     "realtime==2.31.0",
+    "redis>=8.2.1",
     "requests==2.32.5",
     "requests-oauthlib==2.0.0",
     "rich==14.3.4",
