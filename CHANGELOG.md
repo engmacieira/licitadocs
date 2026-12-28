@@ -11,6 +11,15 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 ## [Unreleased]
 
 ### Adicionado
+* **Hardening e Evolução Completa da Pipeline CI/CD (`.github/workflows/ci.yml`, `cd-smoke-test.yml`, `dependabot.yml`):**
+  * Job dedicado `backend-migrations` (único head Alembic, `alembic upgrade head` executado uma única vez por pipeline e `alembic check` advisory para detecção de drift entre models e migrations).
+  * Job `frontend-e2e` executando testes Playwright (Chromium com cache) e upload de relatório HTML em falhas.
+  * Job `docker-build` validando build de `Dockerfile` e `frontend/Dockerfile` (`push: false` com cache GHA).
+  * Workflow pós-deploy `.github/workflows/cd-smoke-test.yml` para validação de saúde do Frontend e API em `main`.
+  * `.github/dependabot.yml` para atualizações semanais de `github-actions`, `uv`, `npm` e `docker`.
+  * Relatórios JUnit XML, cobertura (`pytest-cov` / `@vitest/coverage-v8`) e resumos automáticos no `$GITHUB_STEP_SUMMARY` em todos os jobs críticos e na auditoria de dependências (agora também agendada semanalmente via `schedule:`).
+  * Supply-chain hardening: todas as GitHub Actions fixadas por commit SHA completo e verificação `sha256sum -c` no download do Gitleaks.
+  * Padronização de Node.js `22` (`frontend/.nvmrc` e `engines.node` em `frontend/package.json`).
 * **Observabilidade com Sentry (Backend e Frontend):** módulos `app/core/sentry.py` e `frontend/src/lib/sentry.ts` integrados ao `ErrorBoundary`, com `send_default_pii=False`, sanitização de PII/tokens/CPF/CNPJ (`before_send`/`beforeSend`), *sample rate* conservador (`0.1` em produção) e desativação automática em `ENV=test` / `MODE=test` ou sem DSN.
 * **Cache gerenciado com Upstash Redis (`app/core/cache.py`):** suporte a `rediss://` com TLS (sem Docker local), inicialização *lazy*, timeout de `2s`, fallback silencioso obrigatório em ausência/teste/erro, namespace `licitadocs:{env}:{namespace}:{key}` e integração em `GET /documents/types` com invalidação pós-`commit()` em `app/repositories/document_repository.py`.
 * **Analytics de produto com PostHog (`frontend/src/lib/posthog.ts` + `PostHogPageView.tsx`):** ativo apenas em produção (bloqueado em `test` e fora de `PROD` sem `VITE_POSTHOG_ENABLED=true`), `person_profiles: 'identified_only'`, `disable_session_recording: true`, autocapture restrito a `a`/`button` com mascaramento LGPD e helpers *no-op* (`trackEvent`, `identifyUser`, `resetPostHog`).

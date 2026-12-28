@@ -52,16 +52,22 @@ from app.models.payment_model import PaymentEvent
 def setup_db():
     engine = create_engine(DATABASE_URL)
 
-    # No início da sessão, limpamos tudo
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    # Permite rodar a suíte contra o schema real criado por `alembic upgrade head`
+    # quando PYTEST_USE_ALEMBIC_SCHEMA=true (padrão false preserva o ciclo atual com create_all).
+    use_alembic_schema = os.getenv("PYTEST_USE_ALEMBIC_SCHEMA", "false").strip().lower() in ("1", "true", "yes")
+    if not use_alembic_schema:
+        # No início da sessão, limpamos tudo e recriamos as tabelas a partir dos models
+        Base.metadata.drop_all(bind=engine)
+        Base.metadata.create_all(bind=engine)
 
-    yield engine
+    try:
+        yield engine
+    finally:
+        engine.dispose()
 
 @pytest.fixture
-def db_session():
-    engine = create_engine(DATABASE_URL)
-    Session = sessionmaker(bind=engine)
+def db_session(setup_db):
+    Session = sessionmaker(bind=setup_db)
     session = Session()
     try:
         yield session

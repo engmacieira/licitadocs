@@ -12,33 +12,43 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 - Dúvidas sobre governança (`AGENTS.md`, `.agents/rules/graphify.md`).
 
 ## Fonte de Verdade no Código
-- **CI/CD:** [.github/workflows/ci.yml](file:///e:/Projetos%20VSCODE/licitadocs/.github/workflows/ci.yml) (único workflow ativo em `.github/workflows/`).
+- **CI/CD & Dependências:**
+  - [.github/workflows/ci.yml](file:///c:/projetos/licitadocs/.github/workflows/ci.yml) (pipeline principal de CI com 11 jobs e portão único `ci-gate`)
+  - [.github/workflows/cd-smoke-test.yml](file:///c:/projetos/licitadocs/.github/workflows/cd-smoke-test.yml) (smoke test pós-deploy em produção ao fazer merge em `main`)
+  - [.github/dependabot.yml](file:///c:/projetos/licitadocs/.github/dependabot.yml) (atualizações semanais para `github-actions`, `uv`, `npm` e `docker`)
 - **Docker & Nginx:**
-  - [Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/Dockerfile) (backend FastAPI)
-  - [frontend/Dockerfile](file:///e:/Projetos%20VSCODE/licitadocs/frontend/Dockerfile) e [frontend/nginx.conf](file:///e:/Projetos%20VSCODE/licitadocs/frontend/nginx.conf)
-  - [docker-compose.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.yml), [docker-compose.test.yml](file:///e:/Projetos%20VSCODE/licitadocs/docker-compose.test.yml)
-- **Testes Backend:** `pyproject.toml` (`[tool.pytest.ini_options]`), `app/tests/conftest.py`.
+  - [Dockerfile](file:///c:/projetos/licitadocs/Dockerfile) (backend FastAPI)
+  - [frontend/Dockerfile](file:///c:/projetos/licitadocs/frontend/Dockerfile) (`node:22-alpine` + `npm ci`) e [frontend/nginx.conf](file:///c:/projetos/licitadocs/frontend/nginx.conf)
+  - [docker-compose.yml](file:///c:/projetos/licitadocs/docker-compose.yml), [docker-compose.test.yml](file:///c:/projetos/licitadocs/docker-compose.test.yml)
+- **Testes Backend:** [pyproject.toml](file:///c:/projetos/licitadocs/pyproject.toml) (`[tool.pytest.ini_options]`, `[tool.ruff]`), [app/tests/conftest.py](file:///c:/projetos/licitadocs/app/tests/conftest.py), [.coveragerc](file:///c:/projetos/licitadocs/.coveragerc).
 - **Testes Frontend & E2E:**
-  - [frontend/package.json](file:///e:/Projetos%20VSCODE/licitadocs/frontend/package.json), [frontend/vite.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/vite.config.ts), [frontend/src/test/setup.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/test/setup.ts)
-  - [frontend/playwright.config.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/playwright.config.ts), [frontend/e2e/auth-and-upload.spec.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/e2e/auth-and-upload.spec.ts)
-- **Governança:** [AGENTS.md](file:///e:/Projetos%20VSCODE/licitadocs/AGENTS.md), [.agents/rules/graphify.md](file:///e:/Projetos%20VSCODE/licitadocs/.agents/rules/graphify.md).
+  - [frontend/package.json](file:///c:/projetos/licitadocs/frontend/package.json), [frontend/.nvmrc](file:///c:/projetos/licitadocs/frontend/.nvmrc) (Node `22`), [frontend/vite.config.ts](file:///c:/projetos/licitadocs/frontend/vite.config.ts), [frontend/src/test/setup.ts](file:///c:/projetos/licitadocs/frontend/src/test/setup.ts)
+  - [frontend/playwright.config.ts](file:///c:/projetos/licitadocs/frontend/playwright.config.ts), [frontend/e2e/auth-and-upload.spec.ts](file:///c:/projetos/licitadocs/frontend/e2e/auth-and-upload.spec.ts)
+- **Governança:** [AGENTS.md](file:///c:/projetos/licitadocs/AGENTS.md), [.agents/rules/graphify.md](file:///c:/projetos/licitadocs/.agents/rules/graphify.md).
 
 ## Arquitetura, Regras e Padrões Ativos
 
-### 1. Pipeline CI/CD (`.github/workflows/ci.yml`)
-- **Gatilhos:** `push` com `branches-ignore: [main, develop]` e `pull_request` para `[main, develop]`, ambos filtrados por `paths: ['app/**', 'frontend/**', '.github/workflows/ci.yml']`.
-- **Job `backend-tests` (`ubuntu-latest`):**
-  - Python `3.12` via `uv` (`astral-sh/setup-uv@v4` + `uv sync --frozen`), serviço `postgres:15` na porta `5435:5432` (`licitadocs_test`, `--tmpfs /var/lib/postgresql/data`).
-  - Variáveis: `ENV="test"`, `DATABASE_URL="postgresql://postgres:postgres@localhost:5435/licitadocs_test"`, além de `SUPABASE_URL`, `SUPABASE_KEY` e `GOOGLE_API_KEY` via `secrets`.
-  - Roda `uv run alembic upgrade head` e executa `uv run pytest --splits 4 --group <1..4>` (`fail-fast: false`).
-- **Job `frontend-tests` (`ubuntu-latest`):**
-  - Node `20`, `npm ci` em `frontend/` e `npx vitest run --shard=<1..3>/3` (`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` via `secrets`).
-  - Playwright E2E ainda não possui job dedicado no `ci.yml`.
+### 1. Pipeline CI/CD (`.github/workflows/ci.yml` & `cd-smoke-test.yml`)
+- **Gatilhos (`ci.yml`):** `pull_request` e `push` em `[develop, main]`, `schedule` semanal (segundas 09:00 UTC para secret scanning e `dependency-audit`) e `workflow_dispatch`. `concurrency.cancel-in-progress` cancela apenas execuções obsoletas de `pull_request` (nunca cancela `push` em `develop`/`main`).
+- **Hardening de Supply Chain:** `permissions: contents: read` por padrão; todas as GitHub Actions fixadas por **commit SHA completo**; download do Gitleaks validado via checksum `sha256sum -c`; `.github/dependabot.yml` monitorando `github-actions`, `uv`, `npm` e `docker`.
+- **Jobs principais:**
+  1. `changes` (`dorny/paths-filter`): detecta alterações em `backend` (incluindo `Dockerfile`), `frontend`, `docker_backend` e `docker_frontend`; em `push` para `develop`/`main` ou `workflow_dispatch` ativa validação completa; em `schedule` desativa builds/testes.
+  2. `security`: executa Gitleaks v8.24.2 com verificação SHA-256 em todo evento (range de commits em PR/push ou working tree em manual/schedule).
+  3. `backend-quality`: `ruff check --output-format=github app alembic` (bloqueante) + checagem incremental em arquivos Python alterados no PR (`ruff format --check` e `ruff check --select I,B,UP,S --ignore B008,S101,S105`) + resumo de segurança (`--select S`) no `$GITHUB_STEP_SUMMARY`.
+  4. `backend-migrations`: Postgres 15 em `--tmpfs`, valida **único head** (`alembic heads` == 1), executa `uv run alembic upgrade head` uma única vez por execução e roda `uv run alembic check` (advisory até conciliar models sem migration pendente).
+  5. `backend-tests` (4 shards, `fail-fast: false`): Python `3.12` via `uv`, Postgres 15 (`5435:5432`, `--tmpfs`), variáveis sintéticas (sem secrets reais), `pytest --splits 4 --group <1..4> --splitting-algorithm=least_duration --durations=10 --junitxml=... --cov=app` com upload de artefatos JUnit/coverage e resumo no `$GITHUB_STEP_SUMMARY`.
+  6. `frontend-quality`: Node `22` (`frontend/.nvmrc`), `npm ci`, `npm run lint` e `npm run build` (`tsc -b && vite build`).
+  7. `frontend-tests` (3 shards, `fail-fast: false`): Node `22`, `vitest run --shard=<1..3>/3 --reporter=junit --coverage` com upload de artefatos e resumo no `$GITHUB_STEP_SUMMARY`.
+  8. `frontend-e2e`: Node `22`, cache de `~/.cache/ms-playwright`, `playwright install chromium` + `install-deps`, `npm run test:e2e` com upload do relatório HTML em falha.
+  9. `docker-build`: validação de build (`push: false` + cache GHA) de `Dockerfile` e `frontend/Dockerfile` quando seus manifestos/Dockerfiles mudam.
+  10. `dependency-audit` (advisory): roda em PR/push para `main`, `schedule` semanal e manual; executa `pip-audit --no-dev` e `npm audit --omit=dev --audit-level=high` publicando tabela resumo no `$GITHUB_STEP_SUMMARY`.
+  11. `ci-gate`: portão único obrigatório para Branch Protection (`if: always()`), consolidando o resultado de todos os jobs obrigatórios/condicionais em tabela resumo.
+- **Smoke Test Pós-Deploy (`cd-smoke-test.yml`):** dispara em `push` para `main` (após janela de 90s) e `workflow_dispatch`, validando disponibilidade HTTP do Frontend (`vars.PROD_WEB_URL || https://licitadocs.com.br`) e da API (`vars.PROD_API_URL`, se configurada).
 
 ### 2. QA Backend (`pyproject.toml` & `app/tests/conftest.py`)
-- `pyproject.toml` (`[tool.pytest.ini_options]`) define `pythonpath = ["."]`, `asyncio_mode = "auto"`, markers `slow` e `asyncio`, e filtra `DeprecationWarning` de Google GenAI e Supabase.
+- `pyproject.toml` (`[tool.pytest.ini_options]`, `[tool.ruff]`) define `pythonpath = ["."]`, `asyncio_mode = "auto"`, markers `slow` e `asyncio`, filtros de `DeprecationWarning` e baseline Ruff (`target-version = "py312"`, `select = ["E4", "E7", "E9", "F"]`).
 - `conftest.py` carrega `.env.test` com `override=False` (preservando variáveis injetadas pelo Doppler/CI), aborta (`pytest.exit`) se `ENV` for `production`/`prd`, se `DATABASE_URL` não estiver definida ou se apontar para `supabase` (PostgreSQL `dev`/teste obrigatório; SQLite proibido), e força `ENV=test` removendo `SENTRY_DSN` e `REDIS_URL` antes de importar `app.*`.
-- `setup_db` (`scope="session", autouse=True`) executa `Base.metadata.drop_all` e `create_all`; `db_session` faz `rollback()` ao final de cada teste.
+- `setup_db` (`scope="session", autouse=True`) executa `Base.metadata.drop_all` e `create_all` (pulando ambos quando `PYTEST_USE_ALEMBIC_SCHEMA=true`) e faz `engine.dispose()` no teardown; `db_session(setup_db)` reutiliza o mesmo `engine` da sessão e executa `rollback()` ao final de cada teste.
 - `client` faz override de `get_db` e desativa rate limiting (`limiter.enabled = False`).
 - Fixtures DRY disponíveis: `generate_valid_cpf`, `generate_valid_cnpj`, `test_user`, `auth_headers`, `test_company`, `test_category`, `test_doc_type`, `test_emission_rule`, `admin_user`, `admin_headers`.
 - `mock_email_service` (`autouse=True`) faz patch em `EmailService` (`send_verification_email`, `send_new_company_alert`, `send_password_reset_email`, `send_email_recovery_email`).

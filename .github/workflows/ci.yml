@@ -1,22 +1,33 @@
 name: CI - LicitaDocs Pipeline
 
-# 🚦 GATILHOS (sem duplicação push + pull_request)
+# 🚦 GATILHOS
+# - pull_request (develop/main): validação rápida por paths-filter.
+# - push (develop/main): rede de segurança pós-merge (roda validação completa).
+# - schedule (semanal): varredura periódica de segredos (Gitleaks) e CVEs (pip-audit / npm audit).
+# - workflow_dispatch: execução manual sob demanda.
 # Não usar `paths:` no nível raiz para não travar Branch Protection em PRs só de docs/README.
 on:
   pull_request:
     branches:
       - develop
       - main
+  push:
+    branches:
+      - develop
+      - main
+  schedule:
+    # Toda segunda-feira às 09:00 UTC (06:00 BRT)
+    - cron: '0 9 * * 1'
   workflow_dispatch:
 
 # 🔒 Princípio do menor privilégio
 permissions:
   contents: read
 
-# 🛑 Cancela execuções obsoletas na mesma ref/PR
+# 🛑 Cancela execuções obsoletas em PRs, mas NUNCA cancela validações pós-merge em develop/main
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ==========================================
@@ -30,12 +41,14 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      backend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.backend }}
-      frontend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.frontend }}
+      backend: ${{ steps.resolve.outputs.backend }}
+      frontend: ${{ steps.resolve.outputs.frontend }}
+      docker_backend: ${{ steps.resolve.outputs.docker_backend }}
+      docker_frontend: ${{ steps.resolve.outputs.docker_frontend }}
     steps:
-      - name: Detect changed paths
+      - name: Detect changed paths (PR)
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -46,10 +59,51 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - '.python-version'
+              - 'Dockerfile'
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
               - '.github/workflows/ci.yml'
+            docker_backend:
+              - 'Dockerfile'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.python-version'
+              - '.github/workflows/ci.yml'
+            docker_frontend:
+              - 'frontend/Dockerfile'
+              - 'frontend/nginx.conf'
+              - 'frontend/package.json'
+              - 'frontend/package-lock.json'
+              - 'frontend/.nvmrc'
+              - '.github/workflows/ci.yml'
+
+      - name: Resolve execution flags
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FILTER_BACKEND: ${{ steps.filter.outputs.backend }}
+          FILTER_FRONTEND: ${{ steps.filter.outputs.frontend }}
+          FILTER_DOCKER_BACKEND: ${{ steps.filter.outputs.docker_backend }}
+          FILTER_DOCKER_FRONTEND: ${{ steps.filter.outputs.docker_frontend }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+            echo "docker_backend=false" >> "$GITHUB_OUTPUT"
+            echo "docker_frontend=false" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "backend=${FILTER_BACKEND:-false}" >> "$GITHUB_OUTPUT"
+            echo "frontend=${FILTER_FRONTEND:-false}" >> "$GITHUB_OUTPUT"
+            echo "docker_backend=${FILTER_DOCKER_BACKEND:-false}" >> "$GITHUB_OUTPUT"
+            echo "docker_frontend=${FILTER_DOCKER_FRONTEND:-false}" >> "$GITHUB_OUTPUT"
+          else
+            # push em develop/main ou workflow_dispatch -> validação completa
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "docker_backend=true" >> "$GITHUB_OUTPUT"
+            echo "docker_frontend=true" >> "$GITHUB_OUTPUT"
+          fi
 
   # ==========================================
   # 2. 🛡️ SECRET SCANNING (RODA SEMPRE)
@@ -59,30 +113,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - name: Install Gitleaks CLI (Open Source)
+      - name: Install Gitleaks CLI (Open Source + SHA-256 verification)
         env:
           GITLEAKS_VERSION: "8.24.2"
+          GITLEAKS_SHA256: "fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e"
         run: |
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks version
 
       - name: Run Gitleaks (PR commits)
         if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           gitleaks detect \
             --source . \
-            --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" \
+            --log-opts="${BASE_SHA}..${HEAD_SHA}" \
             --redact \
             --verbose
 
-      - name: Run Gitleaks (Manual working tree scan)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Run Gitleaks (Push commits)
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            gitleaks detect --source . --no-git --redact --verbose
+          else
+            gitleaks detect \
+              --source . \
+              --log-opts="${BEFORE_SHA}..${CURRENT_SHA}" \
+              --redact \
+              --verbose
+          fi
+
+      - name: Run Gitleaks (Manual / Scheduled working tree scan)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: |
           gitleaks detect \
             --source . \
@@ -91,7 +166,7 @@ jobs:
             --verbose
 
   # ==========================================
-  # 3. 🐍 QUALIDADE DO BACKEND (LINT + ALEMBIC)
+  # 3. 🐍 QUALIDADE DO BACKEND (RUFF + INCREMENTAL FORMAT/SECURITY)
   # ==========================================
   backend-quality:
     name: Backend Quality
@@ -100,10 +175,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
@@ -114,8 +191,111 @@ jobs:
       - name: Install Dependencies
         run: uv sync --frozen
 
-      - name: Ruff Lint
+      - name: Ruff Lint (Blocking baseline)
         run: uv run ruff check --output-format=github app alembic
+
+      - name: Ruff Extended Quality & Format (Incremental PR Advisory)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CHANGED_PY=$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...${HEAD_SHA}" -- app alembic | grep -E '\.py$' || true)
+          echo "## 🐍 Backend Incremental Quality (Advisory)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$CHANGED_PY" ]; then
+            echo "Nenhum arquivo Python alterado em \`app/\` ou \`alembic/\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          mapfile -t CHANGED_FILES <<< "$CHANGED_PY"
+          FORMAT_STATUS="✅ OK"
+          EXTENDED_STATUS="✅ OK"
+
+          if ! uv run ruff format --check "${CHANGED_FILES[@]}"; then
+            FORMAT_STATUS="⚠️ Requer formatação (\`uv run ruff format\`)"
+          fi
+
+          if ! uv run ruff check --select I,B,UP,S --ignore B008,S101,S105 --output-format=github "${CHANGED_FILES[@]}"; then
+            EXTENDED_STATUS="⚠️ Alertas encontrados (I/B/UP/S)"
+          fi
+
+          {
+            echo "| Verificação | Status |"
+            echo "| :--- | :--- |"
+            echo "| \`ruff format --check\` (arquivos do PR) | ${FORMAT_STATUS} |"
+            echo "| \`ruff check --select I,B,UP,S\` (arquivos do PR) | ${EXTENDED_STATUS} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ruff Security Audit Summary (app/)
+        continue-on-error: true
+        run: |
+          echo "### 🛡️ Ruff Security (Bandit S) em \`app/\`" >> "$GITHUB_STEP_SUMMARY"
+          if OUTPUT=$(uv run ruff check --select S --statistics app --exclude app/tests 2>&1); then
+            echo "✅ Nenhum alerta de segurança encontrado." >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "⚠️ Alertas de segurança (advisory):"
+              echo '```text'
+              echo "$OUTPUT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # ==========================================
+  # 4. 🗄️ MIGRATIONS DO BACKEND (ALEMBIC SINGLE HEAD + UPGRADE + DRIFT CHECK)
+  # ==========================================
+  backend-migrations:
+    name: Backend Migrations (Alembic)
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      ENV: "test"
+      FRONTEND_URL: "http://localhost:5173"
+      CORS_ORIGINS: "http://localhost:5173"
+      SECRET_KEY: "chave_falsa_do_github_actions_para_testes"
+      ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      RESET_TOKEN_EXPIRE_MINUTES: 15
+      EMAILS_FROM_NAME: "LicitaDocs CI"
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5435/licitadocs_migrations"
+      SUPABASE_URL: "http://localhost:54321"
+      SUPABASE_KEY: "test-supabase-key"
+      GOOGLE_API_KEY: "test-google-api-key"
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: licitadocs_migrations
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+          --tmpfs /var/lib/postgresql/data
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install Dependencies
+        run: uv sync --frozen
 
       - name: Validate Single Alembic Head
         run: |
@@ -128,8 +308,30 @@ jobs:
             exit 1
           fi
 
+      - name: Run Migrations on Clean Postgres 15 (Once)
+        run: uv run alembic upgrade head
+
+      - name: Check Model vs Migration Drift (alembic check - Advisory)
+        # Advisory até conciliar models pendentes de migration (ex.: payment_events / alembic/env.py).
+        # Após conciliação, remova `continue-on-error: true` para tornar este gate bloqueante.
+        continue-on-error: true
+        run: |
+          echo "## 🗄️ Alembic Schema Drift Check" >> "$GITHUB_STEP_SUMMARY"
+          if OUTPUT=$(uv run alembic check 2>&1); then
+            echo "✅ Models SQLAlchemy e migrations Alembic estão 100% sincronizados." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Drift detectado entre models SQLAlchemy e migrations Alembic. Revise o Job Summary."
+            {
+              echo "⚠️ **Drift detectado entre models e migrations (advisory):**"
+              echo '```text'
+              echo "$OUTPUT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
   # ==========================================
-  # 4. 🧪 TESTES DO BACKEND (FASTAPI + POSTGRES)
+  # 5. 🧪 TESTES DO BACKEND (FASTAPI + POSTGRES + COVERAGE/JUNIT)
   # ==========================================
   backend-tests:
     name: Backend Tests
@@ -174,10 +376,10 @@ jobs:
           --tmpfs /var/lib/postgresql/data
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
@@ -188,14 +390,45 @@ jobs:
       - name: Install Dependencies
         run: uv sync --frozen
 
-      - name: Run Migrations (Test DB)
-        run: uv run alembic upgrade head
+      - name: Run Pytest (Shard ${{ matrix.shard }}/${{ strategy.job-total }})
+        run: |
+          set -o pipefail
+          mkdir -p test-results coverage
+          SPLIT_ARGS=(--splits "${{ strategy.job-total }}" --group "${{ matrix.shard }}" --splitting-algorithm=least_duration)
+          if [ -f ".test_durations" ]; then
+            SPLIT_ARGS+=(--durations-path=.test_durations)
+          fi
+          uv run pytest \
+            "${SPLIT_ARGS[@]}" \
+            --durations=10 \
+            --junitxml="test-results/pytest-shard-${{ matrix.shard }}.xml" \
+            --cov=app \
+            --cov-report="xml:coverage/coverage-shard-${{ matrix.shard }}.xml" \
+            --cov-report=term-missing:skip-covered | tee "/tmp/pytest-shard-${{ matrix.shard }}.log"
 
-      - name: Run Pytest (Shard ${{ matrix.shard }})
-        run: uv run pytest --splits ${{ strategy.job-total }} --group ${{ matrix.shard }}
+      - name: Publish Shard Summary
+        if: always()
+        run: |
+          {
+            echo "### 🧪 Backend Tests — Shard ${{ matrix.shard }}/${{ strategy.job-total }}"
+            echo '```text'
+            tail -n 20 "/tmp/pytest-shard-${{ matrix.shard }}.log" 2>/dev/null || echo "Log não disponível."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Backend Test & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-reports-shard-${{ matrix.shard }}
+          path: |
+            test-results/
+            coverage/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # ==========================================
-  # 5. ⚛️ QUALIDADE DO FRONTEND (LINT + TSC + BUILD)
+  # 6. ⚛️ QUALIDADE DO FRONTEND (LINT + TSC + BUILD)
   # ==========================================
   frontend-quality:
     name: Frontend Quality
@@ -204,12 +437,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20'
+          node-version-file: 'frontend/.nvmrc'
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
 
@@ -229,7 +462,7 @@ jobs:
         run: npm run build
 
   # ==========================================
-  # 6. 🧪 TESTES DO FRONTEND (VITEST)
+  # 7. 🧪 TESTES DO FRONTEND (VITEST + COVERAGE/JUNIT)
   # ==========================================
   frontend-tests:
     name: Frontend Tests
@@ -243,12 +476,12 @@ jobs:
         shard: [1, 2, 3]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20'
+          node-version-file: 'frontend/.nvmrc'
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
 
@@ -256,51 +489,204 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run Vitest (Shard ${{ matrix.shard }})
+      - name: Run Vitest (Shard ${{ matrix.shard }}/${{ strategy.job-total }})
         working-directory: frontend
         env:
           VITE_SUPABASE_URL: "http://localhost:54321"
           VITE_SUPABASE_ANON_KEY: "test-supabase-anon-key"
-        run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          npx vitest run \
+            --shard=${{ matrix.shard }}/${{ strategy.job-total }} \
+            --reporter=default \
+            --reporter=junit \
+            --outputFile="test-results/vitest-shard-${{ matrix.shard }}.xml" \
+            --coverage \
+            --coverage.reporter=text-summary \
+            --coverage.reporter=json-summary | tee "/tmp/vitest-shard-${{ matrix.shard }}.log"
+
+      - name: Publish Vitest Shard Summary
+        if: always()
+        run: |
+          {
+            echo "### ⚛️ Frontend Tests — Shard ${{ matrix.shard }}/${{ strategy.job-total }}"
+            echo '```text'
+            tail -n 20 "/tmp/vitest-shard-${{ matrix.shard }}.log" 2>/dev/null || echo "Log não disponível."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Frontend Test & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: frontend-reports-shard-${{ matrix.shard }}
+          path: |
+            frontend/test-results/
+            frontend/coverage/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # ==========================================
-  # 7. 🔍 AUDITORIA DE DEPENDÊNCIAS (PR -> MAIN / MANUAL)
+  # 8. 🎭 TESTES E2E DO FRONTEND (PLAYWRIGHT)
+  # ==========================================
+  frontend-e2e:
+    name: Frontend E2E (Playwright)
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: 'frontend/.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Install Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install chromium
+          fi
+          npx playwright install-deps chromium
+
+      - name: Run Playwright E2E Tests
+        working-directory: frontend
+        env:
+          VITE_SUPABASE_URL: "http://localhost:54321"
+          VITE_SUPABASE_ANON_KEY: "test-supabase-anon-key"
+        run: npm run test:e2e
+
+      - name: Upload Playwright Failure Report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ==========================================
+  # 9. 🐳 VALIDAÇÃO DE BUILD DOCKER (BACKEND / FRONTEND)
+  # ==========================================
+  docker-build:
+    name: Docker Build Check
+    needs: [changes]
+    if: needs.changes.outputs.docker_backend == 'true' || needs.changes.outputs.docker_frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build Backend Docker Image (Validation Only)
+        if: needs.changes.outputs.docker_backend == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build Frontend Docker Image (Validation Only)
+        if: needs.changes.outputs.docker_frontend == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # ==========================================
+  # 10. 🔍 AUDITORIA DE DEPENDÊNCIAS (PR -> MAIN / PUSH MAIN / SEMANAL / MANUAL)
   # ==========================================
   dependency-audit:
     name: Dependency Audit (Advisory)
-    if: (github.event_name == 'pull_request' && github.base_ref == 'main') || github.event_name == 'workflow_dispatch'
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      - name: Audit Python Dependencies (pip-audit)
+      - name: Audit Python Dependencies (pip-audit --no-dev)
+        id: py_audit
         continue-on-error: true
         run: |
           uv export --frozen --no-hashes --no-dev -o /tmp/requirements-audit.txt
-          uvx pip-audit -r /tmp/requirements-audit.txt
+          if uvx pip-audit -r /tmp/requirements-audit.txt | tee /tmp/pip-audit.log; then
+            echo "status=✅ Sem vulnerabilidades conhecidas" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=⚠️ Vulnerabilidades encontradas (ver log)" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20'
+          node-version-file: 'frontend/.nvmrc'
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
 
-      - name: Audit Frontend Dependencies (npm audit)
+      - name: Audit Frontend Dependencies (npm audit --omit=dev --audit-level=high)
+        id: npm_audit
         working-directory: frontend
         continue-on-error: true
-        run: npm audit --audit-level=high
+        run: |
+          if npm audit --omit=dev --audit-level=high | tee /tmp/npm-audit.log; then
+            echo "status=✅ Sem vulnerabilidades high/critical" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=⚠️ Vulnerabilidades high/critical encontradas (ver log)" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Publish Dependency Audit Summary
+        if: always()
+        env:
+          PY_STATUS: ${{ steps.py_audit.outputs.status }}
+          NPM_STATUS: ${{ steps.npm_audit.outputs.status }}
+        run: |
+          {
+            echo "## 🔍 Dependency Security Audit (Produção)"
+            echo "| Ecossistema | Comando | Resultado |"
+            echo "| :--- | :--- | :--- |"
+            echo "| Python (\`uv.lock\`) | \`pip-audit\` (\`--no-dev\`) | ${PY_STATUS:-⚠️ Falha na execução} |"
+            echo "| Frontend (\`package-lock.json\`) | \`npm audit --omit=dev --audit-level=high\` | ${NPM_STATUS:-⚠️ Falha na execução} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ==========================================
-  # 8. 🚦 PORTÃO ÚNICO PARA BRANCH PROTECTION
+  # 11. 🚦 PORTÃO ÚNICO PARA BRANCH PROTECTION
   # ==========================================
   ci-gate:
     name: CI Gate
@@ -308,9 +694,12 @@ jobs:
       - changes
       - security
       - backend-quality
+      - backend-migrations
       - backend-tests
       - frontend-quality
       - frontend-tests
+      - frontend-e2e
+      - docker-build
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -320,16 +709,27 @@ jobs:
           RESULT_CHANGES: ${{ needs.changes.result }}
           RESULT_SECURITY: ${{ needs.security.result }}
           RESULT_BACKEND_QUALITY: ${{ needs.backend-quality.result }}
+          RESULT_BACKEND_MIGRATIONS: ${{ needs.backend-migrations.result }}
           RESULT_BACKEND_TESTS: ${{ needs.backend-tests.result }}
           RESULT_FRONTEND_QUALITY: ${{ needs.frontend-quality.result }}
           RESULT_FRONTEND_TESTS: ${{ needs.frontend-tests.result }}
+          RESULT_FRONTEND_E2E: ${{ needs.frontend-e2e.result }}
+          RESULT_DOCKER_BUILD: ${{ needs.docker-build.result }}
         run: |
-          echo "changes:          ${RESULT_CHANGES}"
-          echo "security:         ${RESULT_SECURITY}"
-          echo "backend-quality:  ${RESULT_BACKEND_QUALITY}"
-          echo "backend-tests:    ${RESULT_BACKEND_TESTS}"
-          echo "frontend-quality: ${RESULT_FRONTEND_QUALITY}"
-          echo "frontend-tests:   ${RESULT_FRONTEND_TESTS}"
+          {
+            echo "## 🚦 LicitaDocs CI Gate Summary"
+            echo "| Job | Status |"
+            echo "| :--- | :--- |"
+            echo "| changes | \`${RESULT_CHANGES}\` |"
+            echo "| security | \`${RESULT_SECURITY}\` |"
+            echo "| backend-quality | \`${RESULT_BACKEND_QUALITY}\` |"
+            echo "| backend-migrations | \`${RESULT_BACKEND_MIGRATIONS}\` |"
+            echo "| backend-tests | \`${RESULT_BACKEND_TESTS}\` |"
+            echo "| frontend-quality | \`${RESULT_FRONTEND_QUALITY}\` |"
+            echo "| frontend-tests | \`${RESULT_FRONTEND_TESTS}\` |"
+            echo "| frontend-e2e | \`${RESULT_FRONTEND_E2E}\` |"
+            echo "| docker-build | \`${RESULT_DOCKER_BUILD}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
           for always_job in "changes:${RESULT_CHANGES}" "security:${RESULT_SECURITY}"; do
             name="${always_job%%:*}"
@@ -342,9 +742,12 @@ jobs:
 
           for cond_job in \
             "backend-quality:${RESULT_BACKEND_QUALITY}" \
+            "backend-migrations:${RESULT_BACKEND_MIGRATIONS}" \
             "backend-tests:${RESULT_BACKEND_TESTS}" \
             "frontend-quality:${RESULT_FRONTEND_QUALITY}" \
-            "frontend-tests:${RESULT_FRONTEND_TESTS}"; do
+            "frontend-tests:${RESULT_FRONTEND_TESTS}" \
+            "frontend-e2e:${RESULT_FRONTEND_E2E}" \
+            "docker-build:${RESULT_DOCKER_BUILD}"; do
             name="${cond_job%%:*}"
             result="${cond_job##*:}"
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then

@@ -2,9 +2,9 @@
 FROM node:22-alpine as builder
 WORKDIR /app
 
-# Copia dependências e instala
+# Copia dependências e instala de forma reprodutível a partir do lockfile
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
 # Copia o resto do código e faz o build
 COPY . .

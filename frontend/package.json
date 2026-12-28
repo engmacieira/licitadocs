@@ -3,6 +3,9 @@
   "private": true,
   "version": "2.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=4096\" tsc -b && vite build",
