@@ -10,10 +10,14 @@ updates:
       timezone: "America/Sao_Paulo"
     commit-message:
       prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     labels:
       - "dependencies"
       - "ci"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
 
   - package-ecosystem: "uv"
     directory: "/"
@@ -25,6 +29,11 @@ updates:
       timezone: "America/Sao_Paulo"
     commit-message:
       prefix: "chore(deps-backend)"
+    ignore:
+      # Major updates (ex.: sentry-sdk 3.x, rich 15.x) são avaliados manualmente
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
       python-minor-patch:
         update-types:
@@ -33,7 +42,7 @@ updates:
     labels:
       - "dependencies"
       - "backend"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
 
   - package-ecosystem: "npm"
     directory: "/frontend"
@@ -45,6 +54,11 @@ updates:
       timezone: "America/Sao_Paulo"
     commit-message:
       prefix: "chore(deps-frontend)"
+    ignore:
+      # Major updates (ex.: vite 8, eslint 10, vitest 5) são planejados em sprint dedicada
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
       frontend-minor-patch:
         update-types:
@@ -53,7 +67,7 @@ updates:
     labels:
       - "dependencies"
       - "frontend"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -65,10 +79,16 @@ updates:
       timezone: "America/Sao_Paulo"
     commit-message:
       prefix: "chore(docker)"
+    ignore:
+      # Mantém Python fixado na série 3.12 (alinhado com .python-version e pyproject.toml)
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
     labels:
       - "dependencies"
       - "docker"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
 
   - package-ecosystem: "docker"
     directory: "/frontend"
@@ -80,7 +100,12 @@ updates:
       timezone: "America/Sao_Paulo"
     commit-message:
       prefix: "chore(docker)"
+    ignore:
+      # Mantém Node fixado na linha LTS 22 (alinhado com frontend/.nvmrc)
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
     labels:
       - "dependencies"
       - "docker"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
