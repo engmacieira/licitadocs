@@ -30,7 +30,7 @@ dependencies = [
     "sqlalchemy>=2.0.59,<2.1",
     "stream-zip>=0.0.84",
     "structlog>=25.5.0",
-    "supabase>=2.31.0",
+    "supabase>=2.31.0,<3.0",
     "uvicorn>=0.58.0",
 ]
 
