@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy.orm import Session
 from app.services.ai_service import AIService
 from app.models.user_model import User, UserCompanyLink
-from app.repositories.document_repository import DocumentRepository
 
 @pytest.fixture
 def mock_user():
@@ -59,7 +58,6 @@ def test_generate_concierge_response_no_company(mock_quota_get, db_session: Sess
 @patch("app.services.ai_service.AIClient")
 @patch("app.services.ai_service.DocumentRepository.get_unified_by_company")
 def test_generate_concierge_response_db_error(mock_get_docs, mock_ai_client_class, db_session: Session, mock_user, mock_quota):
-    from fastapi import HTTPException
     import pytest
 
     # Setup DB error: Simulamos a falha do banco [cite: 20]

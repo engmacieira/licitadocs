@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { companyService } from '../../../services/companyService';
 import { userService } from '../../../services/userService';
 import api from '../../../services/api';
-import type { CompanyUpdatePayload, Company } from '../../../types';
+import type { AuthUser, CompanyUpdatePayload, Company, UserProfile } from '../../../types';
+import { getApiErrorDetail, getApiErrorStatus } from '../../../utils/apiError';
 
 export interface CompanyFormSchema {
     razao_social: string; cnpj: string; nome_fantasia: string;
@@ -24,7 +25,13 @@ export interface PasswordFormSchema {
     confirmPassword: string;
 }
 
-export function useCompanySettingsData(currentCompany: Company | null, user: any) {
+async function fetchCompanyAndProfileData(companyId: string) {
+    const freshCompany = await companyService.getById(companyId);
+    const { data: userData } = await api.get<UserProfile>('/users/me');
+    return { freshCompany, userData };
+}
+
+export function useCompanySettingsData(currentCompany: Company | null, user: AuthUser | null) {
     const [statusFlags, setStatusFlags] = useState({
         data: false,
         contract: false,
@@ -37,26 +44,32 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
     const profileForm = useForm<ProfileFormSchema>();
     const passwordForm = useForm<PasswordFormSchema>();
 
+    const companyId = currentCompany?.id;
+    const companyRazaoSocial = currentCompany?.razao_social;
+    const companyCnpj = currentCompany?.cnpj;
+    const userEmailVerified = user?.is_email_verified;
+    const userEmail = user?.email;
+    const userSub = user?.sub;
+
     const loadAllData = useCallback(async () => {
-        if (!currentCompany?.id) return;
+        if (!companyId) return;
         try {
-            // A. Empresa
-            const freshCompany = await companyService.getById(currentCompany.id) as any;
+            const { freshCompany, userData } = await fetchCompanyAndProfileData(companyId);
             setStatusFlags({
                 data: freshCompany.is_data_completed || false,
                 contract: freshCompany.is_contract_signed || false,
                 payment: freshCompany.is_payment_active || false,
                 approval: freshCompany.is_admin_verified || false,
-                data_email_verified: freshCompany.is_email_verified || (user as any)?.is_email_verified || false
+                data_email_verified: freshCompany.is_email_verified || userEmailVerified || false
             });
 
             // Evita resetar se o formulário estiver sujo para não apagar o que o usuário está digitando
             if (!companyForm.formState.isDirty) {
                 companyForm.reset({
-                    razao_social: freshCompany.razao_social || freshCompany.name || currentCompany.razao_social,
-                    cnpj: freshCompany.cnpj || currentCompany.cnpj,
+                    razao_social: freshCompany.razao_social || freshCompany.name || companyRazaoSocial || '',
+                    cnpj: freshCompany.cnpj || companyCnpj || '',
                     nome_fantasia: freshCompany.nome_fantasia || '',
-                    email_corporativo: freshCompany.email_corporativo || (user as any)?.email || user?.sub || '',
+                    email_corporativo: freshCompany.email_corporativo || userEmail || userSub || '',
                     telefone: freshCompany.telefone || '',
                     responsavel_nome: freshCompany.responsavel_nome || '',
                     cep: freshCompany.cep || '',
@@ -68,8 +81,6 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
                 });
             }
 
-            // B. Perfil
-            const { data: userData } = await api.get('/users/me');
             if (!profileForm.formState.isDirty) {
                 profileForm.reset({
                     nome: userData.nome || userData.name || userData.full_name || '',
@@ -85,13 +96,63 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
         } catch (error) {
             console.error("Erro ao carregar dados:", error);
         }
-    }, [currentCompany?.id, user, companyForm, profileForm]);
+    }, [companyId, companyRazaoSocial, companyCnpj, userEmailVerified, userEmail, userSub, companyForm, profileForm]);
 
     useEffect(() => {
-        if (currentCompany?.id) {
-            loadAllData();
-        }
-    }, [currentCompany?.id, loadAllData]);
+        if (!companyId) return;
+        let cancelled = false;
+
+        fetchCompanyAndProfileData(companyId)
+            .then(({ freshCompany, userData }) => {
+                if (cancelled) return;
+                setStatusFlags({
+                    data: freshCompany.is_data_completed || false,
+                    contract: freshCompany.is_contract_signed || false,
+                    payment: freshCompany.is_payment_active || false,
+                    approval: freshCompany.is_admin_verified || false,
+                    data_email_verified: freshCompany.is_email_verified || userEmailVerified || false
+                });
+
+                if (!companyForm.formState.isDirty) {
+                    companyForm.reset({
+                        razao_social: freshCompany.razao_social || freshCompany.name || companyRazaoSocial || '',
+                        cnpj: freshCompany.cnpj || companyCnpj || '',
+                        nome_fantasia: freshCompany.nome_fantasia || '',
+                        email_corporativo: freshCompany.email_corporativo || userEmail || userSub || '',
+                        telefone: freshCompany.telefone || '',
+                        responsavel_nome: freshCompany.responsavel_nome || '',
+                        cep: freshCompany.cep || '',
+                        logradouro: freshCompany.logradouro || '',
+                        numero: freshCompany.numero || '',
+                        bairro: freshCompany.bairro || '',
+                        cidade: freshCompany.cidade || '',
+                        estado: freshCompany.estado || ''
+                    });
+                }
+
+                if (!profileForm.formState.isDirty) {
+                    profileForm.reset({
+                        nome: userData.nome || userData.name || userData.full_name || '',
+                        cpf: userData.cpf || userData.documento || '',
+                        rg: userData.rg || '',
+                        celular: userData.celular || '',
+                        genero: userData.genero || '',
+                        nacionalidade: userData.nacionalidade || '',
+                        estado_civil: userData.estado_civil || '',
+                        profissao: userData.profissao || ''
+                    });
+                }
+            })
+            .catch((error) => {
+                if (!cancelled) {
+                    console.error("Erro ao carregar dados:", error);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [companyId, companyRazaoSocial, companyCnpj, userEmailVerified, userEmail, userSub, companyForm, profileForm]);
 
     const onSaveDetails = async (data: CompanyFormSchema) => {
         if (!currentCompany?.id) return;
@@ -103,7 +164,7 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
             toast.success("Dados da empresa atualizados com sucesso!");
             // Após salvar, resetamos o estado de "dirty" com os novos dados
             companyForm.reset(data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao salvar alterações.");
         }
     };
@@ -113,7 +174,7 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
             await api.patch('/users/me', data);
             toast.success("Perfil atualizado com sucesso!");
             profileForm.reset(data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao atualizar o perfil.");
         }
     };
@@ -130,8 +191,9 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
             });
             toast.success("Senha alterada com sucesso!");
             passwordForm.reset();
-        } catch (error: any) {
-            if (error.response?.status === 401 || error.response?.status === 403) {
+        } catch (error: unknown) {
+            const status = getApiErrorStatus(error);
+            if (status === 401 || status === 403) {
                 toast.error("Senha atual incorreta.");
             } else {
                 toast.error("Erro ao alterar senha. Tente novamente.");
@@ -152,8 +214,8 @@ export function useCompanySettingsData(currentCompany: Company | null, user: any
                 id: toastId,
                 description: "Verifique sua caixa de entrada e pasta de spam."
             });
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao reenviar e-mail. Tente novamente.", { id: toastId });
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao reenviar e-mail. Tente novamente.", { id: toastId });
         }
     };
 

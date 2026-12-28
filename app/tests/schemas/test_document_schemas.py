@@ -1,7 +1,7 @@
 import pytest
 from app.schemas.document_schemas import (
     DocumentTypeCreate, DocumentCategoryCreate, DocumentResponse, 
-    DocumentStatusEnum, DocumentScopeEnum
+    DocumentScopeEnum
 )
 from app.models.document_type_model import DocumentType
 from app.models.document_category_model import DocumentCategory

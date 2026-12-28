@@ -1,6 +1,7 @@
 import { Search, Building2, MessageSquare, Megaphone, CheckCircle2, Clock, User } from 'lucide-react';
 import { CompanyAutocomplete } from '../../DocumentVault/components/CompanyAutocomplete';
 import type { InboxTab } from '../InboxOrchestrator';
+import type { Company, InboxMessage } from '../../../types';
 
 /**
  * Propriedades do componente InboxSidebar.
@@ -10,8 +11,8 @@ interface InboxSidebarProps {
     activeTab: InboxTab;
     setActiveTab: (tab: InboxTab) => void;
     isLoading: boolean;
-    parentTickets: any[];
-    alerts: any[];
+    parentTickets: InboxMessage[];
+    alerts: InboxMessage[];
     selectedTicketId: string | null;
     setSelectedTicketId: (id: string | null) => void;
     selectedAlertId: string | null;
@@ -25,7 +26,7 @@ interface InboxSidebarProps {
         setSelectedCompanyId: (v: string) => void;
         sortOrder: 'recent' | 'oldest';
         setSortOrder: (v: 'recent' | 'oldest') => void;
-        companies: any[];
+        companies: Company[];
     }
 }
 
@@ -76,7 +77,7 @@ export function InboxSidebar({
                     <div className="flex gap-2">
                         <select
                             value={filters.statusFilter}
-                            onChange={(e) => filters.setStatusFilter(e.target.value as any)}
+                            onChange={(e) => filters.setStatusFilter(e.target.value as 'all' | 'open' | 'resolved')}
                             className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2 text-[11px] font-medium text-slate-600 outline-none"
                         >
                             <option value="all">Todos Status</option>
@@ -86,7 +87,7 @@ export function InboxSidebar({
 
                         <select
                             value={filters.sortOrder}
-                            onChange={(e) => filters.setSortOrder(e.target.value as any)}
+                            onChange={(e) => filters.setSortOrder(e.target.value as 'recent' | 'oldest')}
                             className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2 text-[11px] font-medium text-slate-600 outline-none"
                         >
                             <option value="recent">Mais Recentes</option>
@@ -119,7 +120,7 @@ export function InboxSidebar({
                                 >
                                     <div className="flex justify-between items-start">
                                         <h3 className="font-semibold text-slate-900 text-sm truncate pr-2">{ticket.subject || 'Sem Assunto'}</h3>
-                                        <span className="text-[10px] text-slate-400 shrink-0">{new Date(ticket.created_at).toLocaleDateString('pt-BR')}</span>
+                                        <span className="text-[10px] text-slate-400 shrink-0">{new Date(ticket.created_at ?? '').toLocaleDateString('pt-BR')}</span>
                                     </div>
                                     <div className="text-[11px] font-medium text-purple-600 truncate flex items-center gap-1 mt-0.5 mb-1.5">
                                         <Building2 className="h-3 w-3" /> {ticket.company_name}
@@ -162,7 +163,7 @@ export function InboxSidebar({
                                         </div>
                                         <p className="text-xs text-slate-600 line-clamp-2">{alert.content}</p>
                                         <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
-                                            <User className="h-3 w-3" /> Disparado por {alert.sender_name} em {new Date(alert.created_at).toLocaleDateString('pt-BR')}
+                                            <User className="h-3 w-3" /> Disparado por {alert.sender_name} em {new Date(alert.created_at ?? '').toLocaleDateString('pt-BR')}
                                         </div>
                                     </button>
                                 ))

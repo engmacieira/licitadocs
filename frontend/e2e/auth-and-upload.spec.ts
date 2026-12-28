@@ -158,7 +158,7 @@ test.describe('Envio de Documento (Admin Upload Vault)', () => {
             email: 'admin@licitadocs.com.br',
         });
 
-        await page.route('**/companies/', async (route) => {
+        await page.route(/\/companies\/?$/, async (route) => {
             await route.fulfill({
                 status: 200,
                 contentType: 'application/json',

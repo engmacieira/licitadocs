@@ -1,7 +1,5 @@
 import pytest
 import asyncio
-import httpx
-from unittest.mock import patch
 
 from app.core.database import get_db
 from app.main import app

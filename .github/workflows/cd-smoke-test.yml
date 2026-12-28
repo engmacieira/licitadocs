@@ -1,0 +1,112 @@
+name: CD - Post-Deploy Smoke Test
+
+# 🚀 Validação pós-deploy em produção (Render + Vercel/Cloudflare)
+# Dispara após merge na `main` (aguardando a janela de build/redeploy) ou sob demanda via workflow_dispatch.
+# Configure `PROD_API_URL` e (opcionalmente) `PROD_WEB_URL` em Settings -> Secrets and variables -> Actions -> Variables.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "URL base da API (opcional; usa vars.PROD_API_URL por padrão)"
+        required: false
+        type: string
+      web_url:
+        description: "URL base do Frontend (opcional; usa vars.PROD_WEB_URL ou https://licitadocs.com.br)"
+        required: false
+        type: string
+      wait_seconds:
+        description: "Tempo inicial de espera antes do smoke test (segundos)"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke-test:
+    name: Production Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for Render/Vercel deploy window (on push to main)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_WAIT: ${{ inputs.wait_seconds }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            echo "Aguardando 90s para janela inicial de deploy em Render/Vercel..."
+            sleep 90
+          elif [ -n "$INPUT_WAIT" ] && [ "$INPUT_WAIT" -gt 0 ] 2>/dev/null; then
+            echo "Aguardando ${INPUT_WAIT}s conforme parâmetro manual..."
+            sleep "$INPUT_WAIT"
+          fi
+
+      - name: Check Frontend Availability (Vercel + Cloudflare)
+        id: check_web
+        env:
+          WEB_URL: ${{ inputs.web_url || vars.PROD_WEB_URL || 'https://licitadocs.com.br' }}
+        run: |
+          echo "Verificando Frontend em: ${WEB_URL}"
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 5 --retry-delay 10 --max-time 15 -L "${WEB_URL}" || true)
+          STATUS="${STATUS:-000}"
+          echo "http_code=${STATUS}" >> "$GITHUB_OUTPUT"
+          echo "url=${WEB_URL}" >> "$GITHUB_OUTPUT"
+          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
+            echo "result=✅ HTTP ${STATUS}" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=❌ HTTP ${STATUS}" >> "$GITHUB_OUTPUT"
+            echo "::error::Smoke test do Frontend falhou em ${WEB_URL} (HTTP ${STATUS})."
+            exit 1
+          fi
+
+      - name: Check Backend API Health (Render)
+        id: check_api
+        env:
+          API_URL: ${{ inputs.api_url || vars.PROD_API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "url=(não configurada)" >> "$GITHUB_OUTPUT"
+            echo "result=⚠️ Pulado (defina a repository variable PROD_API_URL)" >> "$GITHUB_OUTPUT"
+            echo "::warning::PROD_API_URL não configurada nas Repository Variables; smoke test da API foi pulado."
+            exit 0
+          fi
+
+          HEALTH_URL="${API_URL%/}/"
+          echo "Verificando Backend API em: ${HEALTH_URL}"
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 6 --retry-delay 15 --max-time 20 "${HEALTH_URL}" || true)
+          STATUS="${STATUS:-000}"
+          echo "url=${HEALTH_URL}" >> "$GITHUB_OUTPUT"
+          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
+            echo "result=✅ HTTP ${STATUS}" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=❌ HTTP ${STATUS}" >> "$GITHUB_OUTPUT"
+            echo "::error::Smoke test da API falhou em ${HEALTH_URL} (HTTP ${STATUS})."
+            exit 1
+          fi
+
+      - name: Publish CD Smoke Test Summary & Migration Reminder
+        if: always()
+        env:
+          WEB_URL: ${{ steps.check_web.outputs.url }}
+          WEB_RESULT: ${{ steps.check_web.outputs.result }}
+          API_URL: ${{ steps.check_api.outputs.url }}
+          API_RESULT: ${{ steps.check_api.outputs.result }}
+        run: |
+          {
+            echo "## 🚀 Post-Deploy Smoke Test (Produção)"
+            echo "| Serviço | Endpoint | Resultado |"
+            echo "| :--- | :--- | :--- |"
+            echo "| Frontend (Vercel/Cloudflare) | \`${WEB_URL}\` | ${WEB_RESULT:-❌ Erro} |"
+            echo "| Backend API (Render) | \`${API_URL}\` | ${API_RESULT:-❌ Erro} |"
+            echo ""
+            echo "> **Checklist Operacional (`docs/runbooks/deploy-and-migrations.md`):**"
+            echo "> Caso este release inclua novas revisões em \`alembic/versions/\`, confirme que \`doppler run -c prd -- uv run alembic upgrade head\` já foi aplicado no Supabase oficial."
+          } >> "$GITHUB_STEP_SUMMARY"

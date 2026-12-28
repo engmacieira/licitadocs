@@ -1,12 +1,13 @@
 import { ArrowLeft, User, Clock, CheckCircle2 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import type { InboxMessage } from '../../../types';
 
 /**
  * Propriedades do componente AlertViewer.
  * @interface AlertViewerProps
  */
 interface AlertViewerProps {
-    activeAlert: any;
+    activeAlert: InboxMessage;
     handleMarkAsRead: (e: React.MouseEvent | null, id: string) => void;
     onBack: () => void;
 }
@@ -35,7 +36,7 @@ export function AlertViewer({ activeAlert, handleMarkAsRead, onBack }: AlertView
                     <div className="flex items-center gap-2 mb-5 text-xs text-slate-500 pb-4 border-b border-slate-100">
                         <User className="h-4 w-4" /> {activeAlert.sender_name || "Sistema"}
                         <span className="text-slate-300">•</span>
-                        <Clock className="h-4 w-4" /> {new Date(activeAlert.created_at).toLocaleString('pt-BR')}
+                        <Clock className="h-4 w-4" /> {new Date(activeAlert.created_at ?? '').toLocaleString('pt-BR')}
                     </div>
 
                     <p className="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">

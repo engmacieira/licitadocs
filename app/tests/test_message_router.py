@@ -1,4 +1,3 @@
-import pytest
 from fastapi import status
 from app.models.message_model import Message
 

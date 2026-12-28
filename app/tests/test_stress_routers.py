@@ -1,7 +1,6 @@
 import asyncio
 import httpx
 import time
-import pytest
 import logging
 from app.main import app
 

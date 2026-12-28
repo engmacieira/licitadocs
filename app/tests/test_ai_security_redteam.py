@@ -1,7 +1,6 @@
-import pytest
 import asyncio
 import httpx
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 from fastapi import status
 from app.main import app
 from app.core.rate_limit import limiter

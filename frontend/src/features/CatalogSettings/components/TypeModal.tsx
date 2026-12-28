@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { documentService } from '../../../services/documentService';
 import type { DocumentTypeDTO, DocumentTypeCreateDTO, DocumentTypeUpdateDTO } from '../../../types';
+import { getApiErrorDetail } from '../../../utils/apiError';
 
 /**
  * Propriedades do Modal de Tipo de Documento.
@@ -60,8 +61,8 @@ export function TypeModal({ isOpen, onClose, onSuccess, categoryId, initialData 
             }
             onSuccess();
             onClose();
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao salvar documento.");
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao salvar documento.");
         } finally {
             setIsSaving(false);
             isSubmitting.current = false;

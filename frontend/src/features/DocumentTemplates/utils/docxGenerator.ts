@@ -53,8 +53,13 @@ export const generateDocx = (
     isAttestation: boolean = false
 ) => {
 
+    interface ParagraphHelperOptions {
+        alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
+        textOptions?: Partial<Exclude<ConstructorParameters<typeof TextRun>[0], string>>;
+    }
+
     // Função auxiliar para criar parágrafos padrão (UX: consistência de espaçamento)
-    const createParagraph = (text: string, options: any = {}) => {
+    const createParagraph = (text: string, options: ParagraphHelperOptions = {}) => {
         return new Paragraph({
             spacing: { line: styleConfig.lineSpacing, before: 120, after: 120 },
             alignment: options.alignment || AlignmentType.JUSTIFIED,

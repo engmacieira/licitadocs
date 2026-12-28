@@ -5,7 +5,7 @@ Inclui validação rigorosa de CPF e tipagem para o ecossistema de autenticaçã
 """
 
 import enum
-import re
+import uuid
 from datetime import datetime
 from typing import Optional
 from pydantic import AliasChoices, BaseModel, EmailStr, Field, ConfigDict, field_validator
@@ -46,8 +46,6 @@ class UserBase(BaseModel):
         if not v:
             return None
         return validar_matematica_cpf(v)
-
-import uuid
 
 class UserCreate(UserBase):
     """Contrato exclusivo para criação de novos usuários (POST)."""

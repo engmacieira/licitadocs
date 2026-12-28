@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 // Serviços
 import { companyService } from '../../services/companyService';
+import type { Company } from '../../types';
 
 // Componentes UI Puros
 import { Button } from '../../components/ui/Button';
@@ -23,7 +24,7 @@ export function CompaniesOrchestrator() {
     const navigate = useNavigate();
 
     // --- ESTADOS DE DADOS ---
-    const [companies, setCompanies] = useState<any[]>([]);
+    const [companies, setCompanies] = useState<Company[]>([]);
     const [loading, setLoading] = useState(true);
 
     // --- ESTADOS DE FILTRO ---
@@ -62,7 +63,7 @@ export function CompaniesOrchestrator() {
                 (company.cnpj || '').includes(searchTerm);
 
             // Filtro de Status (Regra de Negócio)
-            const isRegular = company.is_contract_signed && company.is_payment_active && company.is_admin_verified;
+            const isRegular = Boolean(company.is_contract_signed && company.is_payment_active && company.is_admin_verified);
 
             let matchesFilter = true;
             if (filter === 'regular') matchesFilter = isRegular;

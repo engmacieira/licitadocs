@@ -1,9 +1,12 @@
-import pytest
 from datetime import date
 from app.schemas.emission_request_schemas import EmissionRequestCreate, EmissionRequestUpdate
-from app.schemas.emission_rule_schemas import EmissionRuleCreate, EmissionRuleUpdate
+from app.schemas.emission_rule_schemas import EmissionRuleCreate
+from app.models.company_model import Company
+from app.models.document_category_model import DocumentCategory
+from app.models.document_type_model import DocumentType
 from app.models.emission_request_model import EmissionRequest
 from app.models.emission_rule_model import EmissionRule
+from app.models.user_model import User
 from sqlalchemy.orm import Session
 
 # --- Emission Requests ---
@@ -20,10 +23,6 @@ def test_emission_request_update():
     update = EmissionRequestUpdate(**data)
     assert update.status == "processing"
     assert update.estimated_date == date(2023, 12, 31)
-
-from app.models.company_model import Company
-from app.models.user_model import User
-from app.models.emission_rule_model import EmissionRule
 
 def test_emission_request_persistence(db_session: Session, cnpj_valido, cpf_valido, schema_tester):
     """Verifica persistência de solicitação no banco (Fila de Trabalho)."""
@@ -81,9 +80,6 @@ def test_emission_rule_invalid_state(schema_tester):
         {"document_type_id": "1", "state": "SAO_PAULO"}, 
         "state"
     )
-
-from app.models.document_type_model import DocumentType
-from app.models.document_category_model import DocumentCategory
 
 def test_emission_rule_persistence(db_session: Session, schema_tester):
     """Verifica persistência de regra no banco (FK dependente)."""

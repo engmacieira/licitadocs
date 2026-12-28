@@ -106,7 +106,7 @@ export function AttestationSection({ companyData }: AttestationSectionProps) {
                     </label>
                     <select
                         value={serviceType}
-                        onChange={e => setServiceType(e.target.value as any)}
+                        onChange={e => setServiceType(e.target.value as 'realizou o fornecimento de' | 'prestou os serviços de')}
                         className="w-full p-2 text-sm border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-amber-500 bg-white"
                     >
                         <option value="realizou o fornecimento de">Fornecimento de Materiais/Produtos</option>

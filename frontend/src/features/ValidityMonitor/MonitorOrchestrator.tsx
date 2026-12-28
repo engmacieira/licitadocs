@@ -17,41 +17,56 @@ import { ExpiringMonitor } from './components/ExpiringMonitor';
  */
 export function MonitorOrchestrator() {
     // --- ESTADOS DE DADOS ---
-    const [expiringDocs, setExpiringDocs] = useState<DocumentDTO[]>([]);
-    const [irregularDocs, setIrregularDocs] = useState<DocumentDTO[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [monitorData, setMonitorData] = useState<{
+        loadedDays: number | null;
+        expiringDocs: DocumentDTO[];
+        irregularDocs: DocumentDTO[];
+    }>({
+        loadedDays: null,
+        expiringDocs: [],
+        irregularDocs: []
+    });
 
     // --- ESTADOS DE FILTROS E UI ---
     const [activeTab, setActiveTab] = useState<'expiring' | 'irregular'>('irregular');
     const [daysFilter, setDaysFilter] = useState<number>(30);
     const [searchTerm, setSearchTerm] = useState('');
 
-    /** * Recarrega os dados do monitor sempre que o filtro de dias for alterado.
+    /**
+     * Busca as listas de documentos a vencer e irregulares em paralelo
+     * sempre que o filtro de dias for alterado.
      */
     useEffect(() => {
-        loadMonitors();
+        let active = true;
+
+        Promise.all([
+            documentService.getExpiring(daysFilter),
+            documentService.getIrregular()
+        ])
+            .then(([expiring, irregular]) => {
+                if (active) {
+                    setMonitorData({
+                        loadedDays: daysFilter,
+                        expiringDocs: expiring,
+                        irregularDocs: irregular
+                    });
+                }
+            })
+            .catch((error) => {
+                if (active) {
+                    console.error(error);
+                    toast.error("Erro ao carregar o monitor de regularidade.");
+                    setMonitorData((prev) => ({ ...prev, loadedDays: daysFilter }));
+                }
+            });
+
+        return () => {
+            active = false;
+        };
     }, [daysFilter]);
 
-    /**
-     * Busca as listas de documentos a vencer e irregulares em paralelo 
-     * para otimizar a velocidade de carregamento da interface.
-     */
-    async function loadMonitors() {
-        setLoading(true);
-        try {
-            const [expiring, irregular] = await Promise.all([
-                documentService.getExpiring(daysFilter),
-                documentService.getIrregular()
-            ]);
-            setExpiringDocs(expiring);
-            setIrregularDocs(irregular);
-        } catch (error) {
-            console.error(error);
-            toast.error("Erro ao carregar o monitor de regularidade.");
-        } finally {
-            setLoading(false);
-        }
-    }
+    const loading = monitorData.loadedDays !== daysFilter;
+    const { expiringDocs, irregularDocs } = monitorData;
 
     /**
      * Interage com o serviço para baixar um documento diretamente do monitor.
@@ -62,7 +77,7 @@ export function MonitorOrchestrator() {
         try {
             toast.info("A iniciar download...");
             await documentService.downloadDocument(docId, filename);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar o arquivo.");
         }
     };

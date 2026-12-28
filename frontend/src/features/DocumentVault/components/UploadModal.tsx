@@ -7,6 +7,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { documentService } from '../../../services/documentService';
 import type { DocumentCategoryDTO } from '../../../types';
+import { getApiErrorDetail } from '../../../utils/apiError';
 
 import { EmissionLinkDisplay } from './EmissionLinkDisplay';
 import { RegularityAnalysis } from './RegularityAnalysis';
@@ -42,6 +43,7 @@ export function UploadModal({ isOpen, onClose, onSuccess, targetCompanyId }: Upl
     const [isLoadingTypes, setIsLoadingTypes] = useState(false);
 
     const methods = useForm<UploadForm>({ defaultValues: { status: 'valid' } });
+    const { setValue, reset } = methods;
 
     const selectedTypeId = methods.watch('typeId');
     const currentStatus = methods.watch('status');
@@ -60,12 +62,12 @@ export function UploadModal({ isOpen, onClose, onSuccess, targetCompanyId }: Upl
             if (selectedType.validity_days_default > 0) {
                 const expDate = new Date();
                 expDate.setDate(expDate.getDate() + selectedType.validity_days_default);
-                methods.setValue('expiration_date', expDate.toISOString().split('T')[0]);
+                setValue('expiration_date', expDate.toISOString().split('T')[0]);
             } else {
-                methods.setValue('expiration_date', '');
+                setValue('expiration_date', '');
             }
         }
-    }, [selectedType, methods.setValue, isOpen]);
+    }, [selectedType, setValue, isOpen]);
 
     useEffect(() => {
         if (isOpen) {
@@ -75,9 +77,9 @@ export function UploadModal({ isOpen, onClose, onSuccess, targetCompanyId }: Upl
                 .catch(() => toast.error("Falha ao carregar catálogo."))
                 .finally(() => setIsLoadingTypes(false));
         } else {
-            methods.reset();
+            reset();
         }
-    }, [isOpen, methods.reset]);
+    }, [isOpen, reset]);
 
     if (!isOpen) return null;
 
@@ -115,11 +117,11 @@ export function UploadModal({ isOpen, onClose, onSuccess, targetCompanyId }: Upl
             );
 
             toast.success(isFileRequired ? "Documento enviado com sucesso!" : "Aviso de pendência registado no cofre!");
-            methods.reset();
+            reset();
             onSuccess();
             onClose();
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao salvar informações no cofre.");
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao salvar informações no cofre.");
         } finally {
             setIsUploading(false);
         }

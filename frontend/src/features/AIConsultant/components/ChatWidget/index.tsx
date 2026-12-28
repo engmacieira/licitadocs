@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify';
 // Serviços e Contextos
 import { aiService } from '../../../../services/aiService';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { getApiErrorStatus } from '../../../../utils/apiError';
 
 /**
  * Tipagem local que define a estrutura de uma mensagem no chat da IA.
@@ -57,8 +58,8 @@ export function ChatWidget() {
      * chama o aiService e trata o estado de loading e possíveis erros.
      * @param {React.FormEvent} e - Evento de submissão do formulário.
      */
-    async function handleSendMessage(e: React.FormEvent) {
-        e.preventDefault();
+    async function handleSendMessage(e?: React.FormEvent) {
+        e?.preventDefault();
         if (!inputValue.trim() || loading) return;
 
         // 2. PROTEÇÃO DE ESTADO
@@ -83,11 +84,12 @@ export function ChatWidget() {
                 content: data.response
             }]);
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
 
             // Tratamento específico do Financial DoS / Rate Limit
-            if (error.response?.status === 429 || error.response?.status === 402) {
+            const status = getApiErrorStatus(error);
+            if (status === 429 || status === 402) {
                 toast.error("Limite diário atingido");
                 setMessages(prev => [...prev, {
                     id: Date.now() + 1,
@@ -125,7 +127,7 @@ export function ChatWidget() {
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault(); // Evita que crie uma linha nova
-            handleSendMessage(e as any); // Dispara a submissão do formulário
+            void handleSendMessage(); // Dispara a submissão do formulário
         }
     };
 

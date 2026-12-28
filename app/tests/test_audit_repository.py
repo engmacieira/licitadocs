@@ -1,7 +1,4 @@
-import pytest
-from datetime import datetime
 from app.repositories.audit_repository import AuditRepository
-from app.models.audit_log_model import AuditLog
 from sqlalchemy.orm import Session
 
 def test_create_audit_log_async(db_session: Session):

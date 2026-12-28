@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 
 import { useAuth } from '../../contexts/AuthContext';
 import { paymentService } from '../../services/paymentService';
-import type { Company } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { PaymentSuccess } from './components/PaymentSuccess';
 
@@ -21,8 +20,8 @@ export function PaymentSuccessOrchestrator() {
     const [searchParams] = useSearchParams();
     const { currentCompany, loading: authLoading, reloadContext } = useAuth();
 
-    const companyData: Partial<Company> | null = currentCompany;
-    const legalName = companyData?.razao_social || 'Sua Empresa';
+    const companyId = currentCompany?.id;
+    const legalName = currentCompany?.razao_social || 'Sua Empresa';
 
     const orderNsu = searchParams.get('order_nsu');
     const transactionNsu = searchParams.get('transaction_nsu');
@@ -34,7 +33,7 @@ export function PaymentSuccessOrchestrator() {
     const [verificationState, setVerificationState] = useState<VerificationState>('loading');
 
     const verifyPaymentStatus = useCallback(async () => {
-        if (!companyData?.id) {
+        if (!companyId) {
             setVerificationState('error');
             return;
         }
@@ -42,7 +41,7 @@ export function PaymentSuccessOrchestrator() {
         setVerificationState('loading');
 
         try {
-            const response = await paymentService.getStatus(companyData.id);
+            const response = await paymentService.getStatus(companyId);
             if (response.is_payment_active) {
                 setVerificationState('confirmed');
                 await reloadContext().catch(() => undefined);
@@ -57,16 +56,41 @@ export function PaymentSuccessOrchestrator() {
                 description: 'Não foi possível consultar o status da sua assinatura.',
             });
         }
-    }, [companyData?.id, reloadContext]);
+    }, [companyId, reloadContext]);
 
     useEffect(() => {
-        if (authLoading) {
+        if (authLoading || !companyId) {
             return;
         }
-        verifyPaymentStatus();
-    }, [authLoading, verifyPaymentStatus]);
 
-    if (verificationState === 'loading') {
+        let cancelled = false;
+        paymentService.getStatus(companyId)
+            .then(async (response) => {
+                if (cancelled) return;
+                if (response.is_payment_active) {
+                    setVerificationState('confirmed');
+                    await reloadContext().catch(() => undefined);
+                    return;
+                }
+                setVerificationState('pending');
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                console.error(error);
+                setVerificationState('error');
+                toast.error('Erro ao verificar pagamento', {
+                    description: 'Não foi possível consultar o status da sua assinatura.',
+                });
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [authLoading, companyId, reloadContext]);
+
+    const effectiveVerificationState: VerificationState = !authLoading && !companyId ? 'error' : verificationState;
+
+    if (effectiveVerificationState === 'loading') {
         return (
             <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
                 <div className="bg-white p-8 rounded-2xl shadow-xl text-center max-w-md w-full border border-slate-200">
@@ -89,7 +113,7 @@ export function PaymentSuccessOrchestrator() {
         );
     }
 
-    if (verificationState === 'confirmed') {
+    if (effectiveVerificationState === 'confirmed') {
         return (
             <PaymentSuccess
                 legalName={legalName}
@@ -99,7 +123,7 @@ export function PaymentSuccessOrchestrator() {
         );
     }
 
-    if (verificationState === 'pending') {
+    if (effectiveVerificationState === 'pending') {
         return (
             <div className="min-h-screen bg-amber-50/50 flex flex-col items-center justify-center p-4">
                 <div className="bg-white p-8 rounded-2xl shadow-xl text-center max-w-md w-full border border-amber-200">

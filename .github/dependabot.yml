@@ -1,0 +1,106 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    target-branch: "develop"
+    # pyproject.toml declara apenas dependências diretas (>=); pins exato ficam no uv.lock
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore(deps-backend)"
+    ignore:
+      # Major updates (ex.: sentry-sdk 3.x, rich 15.x) são avaliados manualmente
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+      # SQLAlchemy 2.1+ trocou o driver padrão de psycopg2 para psycopg (v3);
+      # manter na série 2.0.x até migração planejada do driver PostgreSQL (Supabase/Neon)
+      - dependency-name: "sqlalchemy"
+        update-types:
+          - "version-update:semver-minor"
+      # supabase 2.x exige httpx <0.29; evita tentativas de bump para httpx 0.29+ / supabase 3.0 alpha
+      - dependency-name: "httpx"
+        versions:
+          - ">= 0.29.0"
+    groups:
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore(deps-frontend)"
+    ignore:
+      # Major updates (ex.: vite 8, eslint 10, vitest 5) são planejados em sprint dedicada
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      frontend-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore(docker)"
+    ignore:
+      # Mantém Python fixado na série 3.12 (alinhado com .python-version e pyproject.toml)
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+    open-pull-requests-limit: 1
+
+  - package-ecosystem: "docker"
+    directory: "/frontend"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore(docker)"
+    ignore:
+      # Mantém Node fixado na linha LTS 22 (alinhado com frontend/.nvmrc)
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
+    open-pull-requests-limit: 1

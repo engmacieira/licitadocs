@@ -1,4 +1,3 @@
-import pytest
 from fastapi import status
 from unittest.mock import patch
 from datetime import date

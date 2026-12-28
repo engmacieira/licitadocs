@@ -8,8 +8,8 @@ export interface AuditLog {
     entity_id: string;
     action: string;
     user_id: string | null;
-    old_payload: Record<string, any> | null;
-    new_payload: Record<string, any> | null;
+    old_payload: Record<string, unknown> | null;
+    new_payload: Record<string, unknown> | null;
     created_at: string; // ISO 8601 string
     request_id: string | null;
 }

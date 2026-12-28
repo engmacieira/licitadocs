@@ -3,10 +3,8 @@ Utilitários para Manipulação de Arquivos via Supabase Storage.
 Fornece funções para salvamento, recuperação e exclusão de arquivos na nuvem.
 """
 
-import os
 import uuid
 import logging
-import asyncio
 from typing import Optional
 from pathlib import Path
 from fastapi import UploadFile
@@ -60,7 +58,7 @@ async def save_upload_file(upload_file: UploadFile, subfolder: str) -> tuple[str
         # 2. Upload para o Supabase Storage
         # subfolder aqui atua como o nome do BUCKET
         client = get_supabase_client()
-        res = client.storage.from_(subfolder).upload(
+        client.storage.from_(subfolder).upload(
             path=unique_name,
             file=content,
             file_options={"content-type": upload_file.content_type}

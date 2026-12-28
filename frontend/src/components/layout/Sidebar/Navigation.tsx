@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useUnreadCount } from '../../../hooks/useUnreadCount';
@@ -70,7 +71,7 @@ export function Navigation({ isAdmin }: NavigationProps) {
  */
 interface NavItemProps {
     to: string;
-    icon: any;
+    icon: ComponentType<{ className?: string }>;
     label: string;
     activeColor: string;
     badgeCount?: number;

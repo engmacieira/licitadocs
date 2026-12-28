@@ -46,16 +46,18 @@ export function DashboardOrchestrator() {
         pendencies: null as string | null
     });
 
+    const companyId = currentCompany?.id;
+
     /**
      * Carrega o status de regularização da empresa e, se estiver regular,
      * busca o cofre de documentos para popular o dashboard.
      */
     const loadData = useCallback(async () => {
-        if (!currentCompany?.id) return;
+        if (!companyId) return;
 
         setLoading(true);
         try {
-            const freshCompany = await companyService.getById(currentCompany.id) as any;
+            const freshCompany = await companyService.getById(companyId);
             const me = await userService.getMe();
 
             const currentStatus = {
@@ -78,7 +80,7 @@ export function DashboardOrchestrator() {
                 currentStatus.approval;
 
             if (isRegular) {
-                const docs = await documentService.getAll(currentCompany.id);
+                const docs = await documentService.getAll(companyId);
                 // Filtramos os arquivados para não sujarem os indicadores
                 setDocuments(docs.filter(d => d.status !== 'archived'));
             }
@@ -87,11 +89,59 @@ export function DashboardOrchestrator() {
         } finally {
             setLoading(false);
         }
-    }, [currentCompany?.id]);
+    }, [companyId]);
 
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        if (!companyId) return;
+
+        let isActive = true;
+
+        const initDashboard = async () => {
+            try {
+                const freshCompany = await companyService.getById(companyId);
+                const me = await userService.getMe();
+                if (!isActive) return;
+
+                const currentStatus = {
+                    terms: freshCompany.is_terms_accepted || false,
+                    data: freshCompany.is_data_completed || false,
+                    payment: freshCompany.is_payment_active || false,
+                    emailVerified: me.is_email_verified || false,
+                    contract: freshCompany.is_contract_signed || false,
+                    approval: freshCompany.is_admin_verified || false,
+                    pendencies: freshCompany.admin_pendencies || null
+                };
+                setCompanyStatus(currentStatus);
+
+                const isRegular =
+                    currentStatus.terms &&
+                    currentStatus.data &&
+                    currentStatus.payment &&
+                    currentStatus.emailVerified &&
+                    currentStatus.contract &&
+                    currentStatus.approval;
+
+                if (isRegular) {
+                    const docs = await documentService.getAll(companyId);
+                    if (isActive) {
+                        setDocuments(docs.filter(d => d.status !== 'archived'));
+                    }
+                }
+            } catch (error) {
+                console.error("Erro ao carregar dados", error);
+            } finally {
+                if (isActive) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        void initDashboard();
+
+        return () => {
+            isActive = false;
+        };
+    }, [companyId]);
 
     /**
      * Gere o download de ficheiros do cofre.
@@ -102,7 +152,7 @@ export function DashboardOrchestrator() {
             setIsDownloading(true);
             toast.info("A iniciar download...");
             await documentService.downloadDocument(docId, filename);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar o arquivo.");
         } finally {
             setIsDownloading(false);

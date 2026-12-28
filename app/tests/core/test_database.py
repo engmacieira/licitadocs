@@ -1,4 +1,3 @@
-import pytest
 from sqlalchemy import Column, Integer, String
 from app.core.database import Base, SoftDeleteMixin, generate_uuid, get_db
 from sqlalchemy.orm import Session

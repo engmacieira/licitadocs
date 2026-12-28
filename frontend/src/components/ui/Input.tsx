@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
+import type { UseFormRegisterReturn } from 'react-hook-form';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -22,7 +23,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
     /** Ícone opcional (ex: Lucide Icons) renderizado no lado esquerdo do input. */
     icon?: ReactNode;
     /** Objeto de registro retornado pelo React Hook Form (ex: `...register('campo')`). */
-    registration?: any;
+    registration?: Partial<UseFormRegisterReturn>;
 }
 
 /**

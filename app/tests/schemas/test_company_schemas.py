@@ -1,5 +1,5 @@
 import pytest
-from app.schemas.company_schemas import CompanyBase, CompanyCreate, CompanyUpdate, CompanyResponse
+from app.schemas.company_schemas import CompanyBase, CompanyCreate, CompanyUpdate
 from app.models.company_model import Company
 from sqlalchemy.orm import Session
 

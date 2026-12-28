@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { documentService } from '../../../services/documentService';
 import type { DocumentCategoryDTO, DocumentCategoryCreateDTO, DocumentCategoryUpdateDTO } from '../../../types';
+import { getApiErrorDetail } from '../../../utils/apiError';
 
 /**
  * Propriedades do Modal de Categoria.
@@ -46,8 +47,8 @@ export function CategoryModal({ isOpen, onClose, onSuccess, initialData }: Categ
             }
             onSuccess();
             onClose();
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao salvar categoria.");
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao salvar categoria.");
         } finally {
             setIsSaving(false);
         }

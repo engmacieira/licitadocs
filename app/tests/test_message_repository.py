@@ -2,7 +2,6 @@ import pytest
 from sqlalchemy.orm import Session
 from app.repositories.message_repository import MessageRepository
 from app.schemas.message_schemas import MessageCreate
-from app.models.message_model import Message
 
 def test_message_happy_path(db_session: Session, test_company, test_user):
     """Valida o envio e leitura de mensagens."""

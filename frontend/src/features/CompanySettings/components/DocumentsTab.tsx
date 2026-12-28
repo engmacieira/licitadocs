@@ -1,13 +1,14 @@
 import { UploadCloud, FileText, Download, Trash2 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import type { DocumentDTO } from '../../../types';
 
 /**
  * Propriedades do componente DocumentsTab.
  * @interface DocumentsTabProps
  */
 interface DocumentsTabProps {
-    clientDocs: any[];
+    clientDocs: Array<Pick<DocumentDTO, 'id' | 'filename' | 'created_at'> & Partial<DocumentDTO>>;
     isLoadingDocs: boolean;
     handleUploadDoc: (file: File, title: string) => void;
     handleDownloadDoc: (docId: string, filename: string) => void;

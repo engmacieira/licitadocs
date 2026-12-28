@@ -1,5 +1,4 @@
-import pytest
-from datetime import datetime, timezone
+from datetime import timezone
 from app.repositories.base_repository import BaseRepository
 from app.models.user_model import User
 from app.core.database import SoftDeleteMixin, Base, SessionLocal

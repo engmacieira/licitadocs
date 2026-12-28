@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
 
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import type { Company } from '../../../types';
 
 /**
  * Propriedades do componente CompaniesTable.
@@ -11,7 +12,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
  */
 interface CompaniesTableProps {
     /** Lista de empresas já filtradas pelo Orquestrador. */
-    companies: any[];
+    companies: Array<Pick<Company, 'id' | 'cnpj'> & Partial<Company>>;
     /** Indica se os dados ainda estão a ser carregados da API. */
     loading: boolean;
 }
@@ -24,12 +25,14 @@ interface CompaniesTableProps {
 export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     const navigate = useNavigate();
     const [currentPage, setCurrentPage] = useState(1);
+    const [prevCompaniesLength, setPrevCompaniesLength] = useState(companies.length);
     const ITEMS_PER_PAGE = 20;
 
     // Reset pagination when companies list changes (e.g., after filter)
-    useEffect(() => {
+    if (prevCompaniesLength !== companies.length) {
+        setPrevCompaniesLength(companies.length);
         setCurrentPage(1);
-    }, [companies.length]);
+    }
 
     const totalPages = Math.ceil(companies.length / ITEMS_PER_PAGE);
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -39,7 +42,7 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
      * Função auxiliar que determina a cor e o ícone do badge de status 
      * baseando-se no progresso do cliente no sistema.
      */
-    const renderStatusBadge = (company: any) => {
+    const renderStatusBadge = (company: Partial<Company>) => {
         // ... (existing logic)
         if (!company.is_admin_verified) {
             return (
@@ -105,9 +108,9 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="flex gap-2">
-                                                <StepDot done={company.is_contract_signed} title="Contrato" />
-                                                <StepDot done={company.is_payment_active} title="Pagamento" />
-                                                <StepDot done={company.is_admin_verified} title="Validação Admin" />
+                                                <StepDot done={Boolean(company.is_contract_signed)} title="Contrato" />
+                                                <StepDot done={Boolean(company.is_payment_active)} title="Pagamento" />
+                                                <StepDot done={Boolean(company.is_admin_verified)} title="Validação Admin" />
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">

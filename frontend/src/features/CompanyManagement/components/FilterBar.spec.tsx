@@ -53,11 +53,11 @@ describe('FilterBar Component', () => {
     it('should highlight the active filter button', () => {
         const { rerender } = render(<FilterBar {...defaultProps} filter="pending" />);
         
-        let pendingButton = screen.getByRole('button', { name: /com pendências/i });
+        const pendingButton = screen.getByRole('button', { name: /com pendências/i });
         expect(pendingButton).toHaveClass('bg-slate-800');
 
         rerender(<FilterBar {...defaultProps} filter="regular" />);
-        let regularButton = screen.getByRole('button', { name: /regulares/i });
+        const regularButton = screen.getByRole('button', { name: /regulares/i });
         expect(regularButton).toHaveClass('bg-slate-800');
     });
 });

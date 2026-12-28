@@ -91,10 +91,19 @@ export function CompanyVault({ documents, onEditClick, onDeleteClick, onArchiveC
     );
 }
 
+interface VaultSectionProps {
+    title: string;
+    validDocs: DocumentDTO[];
+    archivedDocs: DocumentDTO[];
+    onEditClick?: (doc: DocumentDTO) => void;
+    onDeleteClick?: (doc: DocumentDTO) => void;
+    onArchiveClick?: (doc: DocumentDTO) => void;
+}
+
 /**
  * Subcomponente responsável por renderizar uma secção (categoria) do cofre em formato acordeão.
  */
-function VaultSection({ title, validDocs, archivedDocs, onEditClick, onDeleteClick, onArchiveClick }: any) {
+function VaultSection({ title, validDocs, archivedDocs, onEditClick, onDeleteClick, onArchiveClick }: VaultSectionProps) {
     const [isOpen, setIsOpen] = useState(true);
     const [showHistory, setShowHistory] = useState(false);
 
@@ -124,7 +133,7 @@ function VaultSection({ title, validDocs, archivedDocs, onEditClick, onDeleteCli
                     {validDocs.length === 0 ? (
                         <p className="text-sm text-slate-500 text-center py-4">Nenhum documento vigente nesta categoria.</p>
                     ) : (
-                        validDocs.map((doc: any) => <DocumentRow key={doc.id} doc={doc} onEditClick={onEditClick} onDeleteClick={onDeleteClick} onArchiveClick={onArchiveClick} />)
+                        validDocs.map((doc) => <DocumentRow key={doc.id} doc={doc} onEditClick={onEditClick} onDeleteClick={onDeleteClick} onArchiveClick={onArchiveClick} />)
                     )}
 
                     {archivedDocs.length > 0 && (
@@ -139,7 +148,7 @@ function VaultSection({ title, validDocs, archivedDocs, onEditClick, onDeleteCli
 
                             {showHistory && (
                                 <div className="mt-3 space-y-3 pl-4 border-l-2 border-slate-200">
-                                    {archivedDocs.map((doc: any) => <DocumentRow key={doc.id} doc={doc} isArchived onEditClick={onEditClick} onDeleteClick={onDeleteClick} />)}
+                                    {archivedDocs.map((doc) => <DocumentRow key={doc.id} doc={doc} isArchived onEditClick={onEditClick} onDeleteClick={onDeleteClick} />)}
                                 </div>
                             )}
                         </div>
@@ -150,10 +159,18 @@ function VaultSection({ title, validDocs, archivedDocs, onEditClick, onDeleteCli
     );
 }
 
+interface DocumentRowProps {
+    doc: DocumentDTO;
+    isArchived?: boolean;
+    onEditClick?: (doc: DocumentDTO) => void;
+    onDeleteClick?: (doc: DocumentDTO) => void;
+    onArchiveClick?: (doc: DocumentDTO) => void;
+}
+
 /**
  * Subcomponente de linha que exibe um documento individual e as suas ações.
  */
-function DocumentRow({ doc, isArchived = false, onEditClick, onDeleteClick, onArchiveClick }: any) {
+function DocumentRow({ doc, isArchived = false, onEditClick, onDeleteClick, onArchiveClick }: DocumentRowProps) {
     const isWarning = doc.status === 'warning';
     const isExpiredByDate = doc.expiration_date && new Date(doc.expiration_date) < new Date(new Date().setHours(0, 0, 0, 0));
 
@@ -161,7 +178,7 @@ function DocumentRow({ doc, isArchived = false, onEditClick, onDeleteClick, onAr
         try {
             toast.info("Iniciando download...");
             await documentService.downloadDocument(doc.id, doc.filename);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar o arquivo.");
         }
     };

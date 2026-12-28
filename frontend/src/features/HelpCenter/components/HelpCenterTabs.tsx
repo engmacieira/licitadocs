@@ -1,5 +1,7 @@
+import type { ComponentType } from 'react';
 import { MessageSquare, Bell, Plus, ChevronRight, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import type { InboxMessage } from '../../../types';
 import type { HelpCenterTab } from '../HelpCenterOrchestrator';
 
 /**
@@ -9,8 +11,8 @@ import type { HelpCenterTab } from '../HelpCenterOrchestrator';
 interface HelpCenterTabsProps {
     activeTab: HelpCenterTab;
     setActiveTab: (tab: HelpCenterTab) => void;
-    parentTickets: any[];
-    alerts: any[];
+    parentTickets: InboxMessage[];
+    alerts: InboxMessage[];
     isLoading: boolean;
     onOpenNewTicket: () => void;
     onSelectTicket: (id: string) => void;
@@ -72,8 +74,14 @@ export function HelpCenterTabs({
     );
 }
 
+interface EmptyStateProps {
+    icon: ComponentType<{ className?: string }>;
+    title: string;
+    desc: string;
+}
+
 // Subcomponentes locais
-function EmptyState({ icon: Icon, title, desc }: any) {
+function EmptyState({ icon: Icon, title, desc }: EmptyStateProps) {
     return (
         <div className="text-center py-12 px-4 border-2 border-dashed border-slate-200 rounded-xl bg-white">
             <div className="mx-auto w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center mb-3">
@@ -85,7 +93,7 @@ function EmptyState({ icon: Icon, title, desc }: any) {
     );
 }
 
-function TicketCard({ ticket, onClick }: { ticket: any, onClick: () => void }) {
+function TicketCard({ ticket, onClick }: { ticket: InboxMessage, onClick: () => void }) {
     return (
         <div onClick={onClick} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition-colors cursor-pointer group flex items-start justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -96,7 +104,7 @@ function TicketCard({ ticket, onClick }: { ticket: any, onClick: () => void }) {
                     <h4 className="font-semibold text-slate-900 text-sm">{ticket.subject || "Chamado sem Assunto"}</h4>
                     <p className="text-xs text-slate-500 mt-1 line-clamp-1">{ticket.content}</p>
                     <div className="flex items-center gap-3 mt-2 text-[11px] font-medium">
-                        <span className="text-slate-400">{new Date(ticket.created_at).toLocaleDateString('pt-BR')}</span>
+                        <span className="text-slate-400">{new Date(ticket.created_at ?? '').toLocaleDateString('pt-BR')}</span>
                         <span className={ticket.is_resolved ? 'text-green-600' : 'text-amber-600'}>
                             {ticket.is_resolved ? 'Resolvido' : 'Em Aberto'}
                         </span>
@@ -108,7 +116,7 @@ function TicketCard({ ticket, onClick }: { ticket: any, onClick: () => void }) {
     );
 }
 
-function AlertCard({ alert, onClick, onRead }: { alert: any, onClick: () => void, onRead: (e: React.MouseEvent) => void }) {
+function AlertCard({ alert, onClick, onRead }: { alert: InboxMessage, onClick: () => void, onRead: (e: React.MouseEvent) => void }) {
     return (
         <div onClick={onClick} className={`p-4 rounded-xl border flex items-start justify-between gap-4 cursor-pointer hover:border-blue-300 transition-colors group ${alert.is_read ? 'bg-white border-slate-200' : 'bg-amber-50/50 border-amber-300'}`}>
             <div className="flex items-start gap-3">
@@ -116,7 +124,7 @@ function AlertCard({ alert, onClick, onRead }: { alert: any, onClick: () => void
                 <div>
                     <h4 className={`text-sm ${alert.is_read ? 'font-medium text-slate-700' : 'font-bold text-slate-900'}`}>{alert.subject || "Aviso Importante"}</h4>
                     <p className="text-xs text-slate-600 mt-1 line-clamp-2">{alert.content}</p>
-                    <p className="text-[11px] text-slate-400 mt-2 font-medium">{new Date(alert.created_at).toLocaleString('pt-BR')}</p>
+                    <p className="text-[11px] text-slate-400 mt-2 font-medium">{new Date(alert.created_at ?? '').toLocaleString('pt-BR')}</p>
                 </div>
             </div>
             <div className="flex flex-col items-end gap-2 shrink-0">

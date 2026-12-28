@@ -18,22 +18,31 @@ interface EmissionLinkDisplayProps {
  * apropriada baseada no tipo de documento e no estado/município da empresa.
  */
 export function EmissionLinkDisplay({ documentTypeId, companyId }: EmissionLinkDisplayProps) {
-    const [rule, setRule] = useState<EmissionRuleDTO | null>(null);
-    const [loading, setLoading] = useState(false);
+    const requestKey = documentTypeId && companyId ? `${documentTypeId}:${companyId}` : null;
+    const [resolved, setResolved] = useState<{ key: string; rule: EmissionRuleDTO | null } | null>(null);
 
     useEffect(() => {
-        if (documentTypeId && companyId) {
-            setLoading(true);
-            setRule(null);
-            emissionRuleService.resolveLink(documentTypeId, companyId)
-                .then(data => setRule(data))
-                .finally(() => setLoading(false));
-        } else {
-            setRule(null);
+        if (!documentTypeId || !companyId || !requestKey) {
+            return;
         }
-    }, [documentTypeId, companyId]);
+        let active = true;
+        emissionRuleService.resolveLink(documentTypeId, companyId)
+            .then(data => {
+                if (active) setResolved({ key: requestKey, rule: data });
+            })
+            .catch(() => {
+                if (active) setResolved({ key: requestKey, rule: null });
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [documentTypeId, companyId, requestKey]);
 
     if (!documentTypeId) return null;
+
+    const loading = Boolean(requestKey && resolved?.key !== requestKey);
+    const rule = requestKey && resolved?.key === requestKey ? resolved.rule : null;
 
     return (
         <div className="bg-slate-50 p-5 rounded-xl border border-slate-100 min-h-[140px] flex flex-col">

@@ -1,9 +1,10 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import api from '../../../services/api';
+import type { DocumentDTO } from '../../../types';
 
 export function useCompanyDocuments(companyId: string | undefined) {
-    const [clientDocs, setClientDocs] = useState<any[]>([]);
+    const [clientDocs, setClientDocs] = useState<DocumentDTO[]>([]);
     const [isLoadingDocs, setIsLoadingDocs] = useState(false);
 
     const loadClientDocuments = useCallback(async () => {
@@ -35,7 +36,7 @@ export function useCompanyDocuments(companyId: string | undefined) {
 
             toast.success(`${docTitle} enviado com sucesso!`, { id: toastId });
             loadClientDocuments();
-        } catch (error) {
+        } catch {
             toast.error("Erro no envio.", { id: toastId });
         }
     };
@@ -50,7 +51,7 @@ export function useCompanyDocuments(companyId: string | undefined) {
             document.body.appendChild(link);
             link.click();
             link.remove();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao baixar documento.");
         }
     };
@@ -62,7 +63,7 @@ export function useCompanyDocuments(companyId: string | undefined) {
             await api.delete(`/documents/${docId}`);
             toast.success("Documento excluído.", { id: toastId });
             loadClientDocuments();
-        } catch (error) {
+        } catch {
             toast.error("Erro ao excluir documento.");
         }
     };

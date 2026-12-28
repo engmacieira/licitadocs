@@ -81,3 +81,25 @@ Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conh
 | Testes Pytest/Vitest/Playwright E2E, CI/CD, Docker/Nginx/Compose e governança | `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose*.yml`, `app/tests/`, `frontend/e2e/`, `playwright.config.ts` | `.skills/qa-ci-infra-ops/SKILL.md` |
 
 * **Regra de Desempate / Fronteira:** Quando a tarefa cruzar infraestrutura transversal (backend ou frontend) com uma regra de negócio específica (ex.: novo endpoint ou tela para WhatsApp, PNCP ou Pagamentos), carregue **primeiro a skill de domínio** (`communications-notifications`, `pncp-crm-payments`, etc.) e consulte a skill estrutural (`backend-core-db` ou `frontend-architecture-ui`) apenas se precisar alterar padrões base ou transversais.
+
+## 🔌 Política de Uso de Plugins e MCPs
+
+Para economizar tokens e manter o foco na stack do `licitadocs`, siga a matriz de roteamento abaixo ao acionar plugins e servidores MCP:
+
+| Plugin / MCP (ID local) | Status no `licitadocs` | Quando usar (gatilho) | Quando NÃO usar / Manter inativo |
+| :--- | :--- | :--- | :--- |
+| **GitHub** (`github` / `gh`) | Ativo (Core) | PRs em `develop`, revisão de diffs, issues e acompanhamento do `.github/workflows/ci.yml`. | Tarefas puramente locais sem relação com git/PR/CI. |
+| **Graphify** (`graphify` / `graphify_graphify`) | Ativo (Core) | Extração semântica, mapeamento de contexto e navegação entre documentos/arquivos grandes. | Perguntas pontuais sobre um único arquivo já aberto. |
+| **Supabase** (`supabase_mcp`) | Ativo sob demanda | Auditoria de schema, RLS, *database advisors* e queries em **produção** (com cuidado redobrado). | Refatorações de UI/React, testes locais (que usam Neon) ou tarefas sem banco. |
+| **Vercel** (`vercel-plugin` / `vercel-plugin_vercel`) | Ativo sob demanda | Deploys do frontend React/Vite (`licitadocs.com.br`), logs de build e checagem de env vars (`VITE_COMING_SOON_MODE`). | Tarefas de backend FastAPI ou banco de dados. |
+| **Context7** (`context7` / `context7_context7`) | Ativo sob demanda | Consultar docs atualizadas de FastAPI, Pydantic v2, SQLAlchemy, Alembic e Tailwind. | Dúvidas de lógica de negócio interna do repositório. |
+| **Cloudflare** (`cloudflare` / `cloudflare_cloudflare`) | Ativo sob demanda | Regras de borda, Bot Fight Mode, TLS 1.2, `security.txt` e AI Labyrinth. | Desenvolvimento local de features. |
+| **Swarm** (`swarm`) | Sob demanda (Pesado) | Refatorações paralelas multi-arquivo (ex.: backend + testes + tipagem frontend). | Edições simples ou correções rápidas em 1–2 arquivos. |
+| **Gemini API** (`gemini-api` / `gemini-api_gemini-api-docs`) | Sob demanda | Apenas ao trabalhar em integrações/extrações com IA dentro do produto. | Qualquer outra tarefa. |
+| **Stripe** (`stripe` / `stripe_stripe`) | Futuro (Desativado) | Ativar somente na sprint de implementação de billing, assinaturas e webhooks. | Manter desabilitado até o início do módulo de pagamentos. |
+| **Android CLD, Firebase, Google Docs/Drive/Sheets (`gdocs`, `gdrive`, `gsheets`), Data Agent Kit (`data-agent-kit-plugin`), Antigravity SDK (`google-antigravity-sdk`)** | Fora do escopo (Desativados) | Não fazem parte da stack core do `licitadocs`. | Manter desativados neste workspace para evitar imposto de tokens e ruído de ferramentas. |
+
+### Regras de Economia de Contexto
+* **Princípio do menor contexto:** não invoque nem mantenha MCPs carregados fora do escopo da tarefa atual.
+* **Produção vs. Dev:** antes de acionar qualquer ferramenta do Supabase, confirme se a tarefa exige produção (o ambiente de dev/testes usa **Neon**).
+* **Respostas enxutas:** evite despejar schemas SQL completos ou logs inteiros do CI no chat; consulte apenas o recorte necessário (tabela específica, job que falhou ou trecho do diff).

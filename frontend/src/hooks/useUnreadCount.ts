@@ -11,35 +11,62 @@ export function useUnreadCount() {
     const [unreadCount, setUnreadCount] = useState<number>(0);
     const [loading, setLoading] = useState<boolean>(false);
 
+    const companyId = currentCompany?.id;
+    const userRole = user?.role;
+
     const fetchUnreadCount = useCallback(async () => {
         // If not authenticated, or if client doesn't have a selected company
-        if (!user) return;
-        if (user.role === 'client' && !currentCompany?.id) return;
+        if (!userRole) return;
+        if (userRole === 'client' && !companyId) return;
 
         setLoading(true);
         try {
-            let response;
-            if (user.role === 'admin') {
-                response = await api.get('/messages/admin/unread-count');
-            } else {
-                response = await api.get(`/messages/${currentCompany?.id}/unread-count`);
-            }
+            const endpoint =
+                userRole === 'admin'
+                    ? '/messages/admin/unread-count'
+                    : `/messages/${companyId}/unread-count`;
+            const response = await api.get(endpoint);
             setUnreadCount(response.data.unread_count || 0);
         } catch (error) {
             console.error("Failed to fetch unread count:", error);
         } finally {
             setLoading(false);
         }
-    }, [user, currentCompany]);
+    }, [userRole, companyId]);
 
     useEffect(() => {
-        fetchUnreadCount();
+        if (!userRole) return;
+        if (userRole === 'client' && !companyId) return;
+
+        let isActive = true;
+
+        const pollUnreadCount = async () => {
+            try {
+                const endpoint =
+                    userRole === 'admin'
+                        ? '/messages/admin/unread-count'
+                        : `/messages/${companyId}/unread-count`;
+                const response = await api.get(endpoint);
+                if (isActive) {
+                    setUnreadCount(response.data.unread_count || 0);
+                }
+            } catch (error) {
+                console.error("Failed to fetch unread count:", error);
+            }
+        };
+
+        void pollUnreadCount();
 
         // 10 minutes interval (10 * 60 * 1000)
-        const intervalId = setInterval(fetchUnreadCount, 600000);
+        const intervalId = setInterval(() => {
+            void pollUnreadCount();
+        }, 600000);
 
-        return () => clearInterval(intervalId);
-    }, [fetchUnreadCount]);
+        return () => {
+            isActive = false;
+            clearInterval(intervalId);
+        };
+    }, [userRole, companyId]);
 
     return {
         unreadCount,

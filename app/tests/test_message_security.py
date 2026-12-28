@@ -2,7 +2,7 @@ import pytest
 from fastapi import status
 from unittest.mock import patch
 from app.models.message_model import Message
-from app.models.user_model import User, UserRole, UserCompanyLink, UserCompanyRole
+from app.models.user_model import UserRole
 from app.core.security import create_access_token
 import os
 

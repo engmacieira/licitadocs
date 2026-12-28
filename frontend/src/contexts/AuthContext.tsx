@@ -6,23 +6,13 @@ import { jwtDecode } from 'jwt-decode';
 import { authService } from '../services/authService';
 import type { SignInCredentials } from '../types';
 import { userService } from '../services/userService';
-import type { UserCompany, UserProfile } from '../types';
+import type { AuthUser, UserCompany, UserProfile } from '../types';
 
 // --- OAUTH: IMPORT DO CLIENTE SUPABASE ---
 // IMPORTANTE: Ajuste este caminho para apontar para o seu cliente Supabase real
 import { supabase } from '../services/supabase.ts'; // Exemplo de importação
 
-/**
- * Interface que representa o *payload* (conteúdo decodificado) do token JWT.
- * @interface User
- */
-interface User {
-    sub: string;
-    role: string;
-    id: string;
-    user_id: string;
-    exp?: number;
-}
+type User = AuthUser;
 
 /**
  * Estrutura de dados globais fornecida pelo contexto de Autenticação.
@@ -48,19 +38,44 @@ interface AuthContextData {
 
 const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
+function readStoredSession(): { user: User | null; expiredOrInvalid: boolean } {
+    const loadedToken = localStorage.getItem('@LicitaDoc:token');
+    if (!loadedToken) {
+        return { user: null, expiredOrInvalid: false };
+    }
+
+    try {
+        const decoded = jwtDecode<User>(loadedToken);
+        const currentTime = Date.now() / 1000;
+
+        if (decoded.exp && decoded.exp < currentTime) {
+            return { user: null, expiredOrInvalid: true };
+        }
+
+        return { user: decoded, expiredOrInvalid: false };
+    } catch {
+        return { user: null, expiredOrInvalid: true };
+    }
+}
+
+async function fetchUserContextData() {
+    const profile = await userService.getMe();
+    const myCompanies = await userService.getMyCompanies();
+    return { profile, myCompanies };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-    const [user, setUser] = useState<User | null>(null);
+    const [initialSession] = useState(readStoredSession);
+    const [user, setUser] = useState<User | null>(initialSession.user);
     const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
     const [companies, setCompanies] = useState<UserCompany[]>([]);
     const [currentCompany, setCurrentCompany] = useState<UserCompany | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState<boolean>(() => Boolean(initialSession.user));
 
     const loadUserContext = useCallback(async () => {
         try {
-            const profile = await userService.getMe();
+            const { profile, myCompanies } = await fetchUserContextData();
             setUserProfile(profile);
-
-            const myCompanies = await userService.getMyCompanies();
             setCompanies(myCompanies);
 
             if (myCompanies.length > 0) {
@@ -80,6 +95,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await loadUserContext();
     }, [loadUserContext]);
 
+    const signOut = useCallback(() => {
+        localStorage.removeItem('@LicitaDoc:token');
+        localStorage.removeItem('@LicitaDoc:companyId');
+        setUser(null);
+        setUserProfile(null);
+        setCompanies([]);
+        setCurrentCompany(null);
+
+        // --- OAUTH: DESLOGA NO SUPABASE TAMBÉM ---
+        supabase.auth.signOut().catch(console.error);
+    }, []);
+
     // --- OAUTH: TRATAMENTO DO RETORNO DO SUPABASE ---
     /**
      * Efeito Inicial: Restaura a sessão ao recarregar a página (F5) E trata o retorno do OAuth.
@@ -87,24 +114,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      * O cliente do Supabase já lida com isso se estiver escutando a sessão.
      */
     useEffect(() => {
-        const loadedToken = localStorage.getItem('@LicitaDoc:token');
+        let isMounted = true;
 
-        if (loadedToken) {
-            try {
-                const decoded = jwtDecode<User>(loadedToken);
-                const currentTime = Date.now() / 1000;
+        if (initialSession.expiredOrInvalid) {
+            localStorage.removeItem('@LicitaDoc:token');
+            localStorage.removeItem('@LicitaDoc:companyId');
+            supabase.auth.signOut().catch(console.error);
+        } else if (initialSession.user) {
+            fetchUserContextData()
+                .then(({ profile, myCompanies }) => {
+                    if (!isMounted) return;
+                    setUserProfile(profile);
+                    setCompanies(myCompanies);
 
-                if (decoded.exp && decoded.exp < currentTime) {
-                    signOut();
-                } else {
-                    setUser(decoded);
-                    loadUserContext();
-                }
-            } catch (error) {
-                signOut();
-            }
-        } else {
-            setLoading(false);
+                    if (myCompanies.length > 0) {
+                        const lastCompanyId = localStorage.getItem('@LicitaDoc:companyId');
+                        const target = myCompanies.find(c => c.id === lastCompanyId) || myCompanies[0];
+                        setCurrentCompany(prev => (prev?.id === target.id ? prev : target));
+                        localStorage.setItem('@LicitaDoc:companyId', target.id);
+                    }
+                })
+                .catch((error) => {
+                    if (!isMounted) return;
+                    console.error("AuthContext: Falha ao carregar contexto do utilizador", error);
+                    setUser(null);
+                })
+                .finally(() => {
+                    if (isMounted) {
+                        setLoading(false);
+                    }
+                });
         }
 
         // --- OAUTH: ESCUTANDO MUDANÇAS DE SESSÃO DO SUPABASE ---
@@ -131,16 +170,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
 
         return () => {
+            isMounted = false;
             authListener.subscription.unsubscribe();
         };
 
-    }, [loadUserContext]);
-
-    useEffect(() => {
-        if (user || !localStorage.getItem('@LicitaDoc:token')) {
-            setLoading(false);
-        }
-    }, [user]);
+    }, [initialSession, loadUserContext]);
 
     async function signIn(credentials: SignInCredentials) {
         const response = await authService.signIn(credentials);
@@ -169,18 +203,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             console.error(`AuthContext: Erro no login OAuth com ${provider}`, error.message);
             throw error;
         }
-    }
-
-    function signOut() {
-        localStorage.removeItem('@LicitaDoc:token');
-        localStorage.removeItem('@LicitaDoc:companyId');
-        setUser(null);
-        setUserProfile(null);
-        setCompanies([]);
-        setCurrentCompany(null);
-
-        // --- OAUTH: DESLOGA NO SUPABASE TAMBÉM ---
-        supabase.auth.signOut().catch(console.error);
     }
 
     function switchCompany(companyId: string) {

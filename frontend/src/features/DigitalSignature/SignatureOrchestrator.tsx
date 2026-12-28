@@ -7,6 +7,7 @@ import { FileSignature, RefreshCw } from 'lucide-react';
 // Serviços e Contexto
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
+import type { Company, UserCompany, UserProfile } from '../../types';
 
 // Subcomponentes da Feature
 import { SignatureViewer } from './components/SignatureViewer';
@@ -34,8 +35,8 @@ export function SignatureOrchestrator() {
     const [activeTab, setActiveTab] = useState<'contract' | 'proxy'>('contract');
 
     // ESTADOS LOCAIS PARA SINCRONIZAÇÃO (US-2707)
-    const [company, setCompany] = useState<any>(currentCompany);
-    const [user, setUser] = useState<any>(userProfile);
+    const [company, setCompany] = useState<(Partial<Company> & Pick<UserCompany, 'id' | 'razao_social' | 'cnpj'>) | null>(currentCompany);
+    const [user, setUser] = useState<UserProfile | null>(userProfile);
 
     // --- FORÇAR REFRESH DOS DADOS AO ENTRAR ---
     useEffect(() => {

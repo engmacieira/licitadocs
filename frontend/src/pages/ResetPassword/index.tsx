@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Lock, Loader2, CheckCircle, AlertTriangle, AlertCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import api from '../../services/api';
+import { getApiErrorDetail } from '../../utils/apiError';
 
 interface ResetPasswordForm {
     password: string;
@@ -21,11 +22,8 @@ export function ResetPasswordPage() {
     const {
         register,
         handleSubmit,
-        watch,
         formState: { errors }
     } = useForm<ResetPasswordForm>();
-
-    const password = watch('password');
 
     // Se o usuário acessar a rota sem token, redireciona para o login
     if (!token) {
@@ -41,9 +39,9 @@ export function ResetPasswordPage() {
             });
             setStatus('success');
             setMessage(res.data.message || 'Senha redefinida com sucesso!');
-        } catch (error: any) {
+        } catch (error: unknown) {
             setStatus('error');
-            setMessage(error.response?.data?.detail || 'O link expirou ou é inválido.');
+            setMessage(getApiErrorDetail(error) || 'O link expirou ou é inválido.');
         }
     };
 
@@ -104,7 +102,7 @@ export function ResetPasswordPage() {
                             type="password"
                             {...register('confirmPassword', {
                                 required: 'Confirmação de senha é obrigatória',
-                                validate: (value) => value === password || 'As senhas não coincidem'
+                                validate: (value, formValues) => value === formValues.password || 'As senhas não coincidem'
                             })}
                             className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                             placeholder="••••••••"

@@ -10,9 +10,8 @@ import secrets
 
 from app.core.database import get_db
 from app.core.security import get_password_hash
-from app.dependencies import get_current_active_user, verify_company_access, get_current_user, get_current_active_admin
+from app.dependencies import get_current_active_user, verify_company_access, get_current_user
 from app.models.user_model import User, UserCompanyLink, UserCompanyRole, UserRole
-from app.models.company_model import Company
 
 # Repositórios
 from app.repositories.company_repository import CompanyRepository
@@ -162,8 +161,8 @@ def check_is_master(db: Session, user: User, company_id: str):
         UserCompanyLink.user_id == user.id,
         UserCompanyLink.company_id == company_id,
         UserCompanyLink.role == UserCompanyRole.MASTER.value,
-        UserCompanyLink.is_active == True,
-        UserCompanyLink.deleted_at == None
+        UserCompanyLink.is_active.is_(True),
+        UserCompanyLink.deleted_at.is_(None)
     ).first()
 
     if not link:

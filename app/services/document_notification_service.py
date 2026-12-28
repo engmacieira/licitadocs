@@ -140,7 +140,7 @@ class DocumentNotificationService:
         active_companies = (
             db.query(Company)
             .options(joinedload(Company.owner))
-            .filter(Company.deleted_at.is_(None), Company.is_active == True)
+            .filter(Company.deleted_at.is_(None), Company.is_active.is_(True))
             .all()
         )
         companies_map = {c.id: c for c in active_companies}

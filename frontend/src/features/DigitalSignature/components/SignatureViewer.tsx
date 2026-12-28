@@ -3,6 +3,7 @@ import { Button } from '../../../components/ui/Button';
 
 // Componentes Reutilizáveis de Documentos (Ajusta o caminho se a tua pasta base for diferente)
 import { ContractDocument } from '../../../components/signature/ContractDocument';
+import type { CompanyDocumentProps } from '../../../components/signature/ContractDocument';
 import { ProxyDocument } from '../../../components/signature/ProxyDocument';
 
 /**
@@ -15,7 +16,7 @@ interface SignatureViewerProps {
     handlePrint: () => void;
     contractRef: React.RefObject<HTMLDivElement | null>;
     proxyRef: React.RefObject<HTMLDivElement | null>;
-    companyData: any;
+    companyData: Partial<CompanyDocumentProps> & Pick<CompanyDocumentProps, 'razaoSocial' | 'cnpj'>;
 }
 
 /**
@@ -24,6 +25,15 @@ interface SignatureViewerProps {
  * "impressão" (geração de PDF) do documento ativo.
  */
 export function SignatureViewer({ activeTab, setActiveTab, handlePrint, contractRef, proxyRef, companyData }: SignatureViewerProps) {
+    const documentProps: CompanyDocumentProps = {
+        endereco: '',
+        cidade: '',
+        estado: '',
+        responsavel: '',
+        cpfResponsavel: '',
+        ...companyData,
+    };
+
     return (
         <div className="lg:col-span-2 space-y-6">
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-[700px]">
@@ -57,11 +67,11 @@ export function SignatureViewer({ activeTab, setActiveTab, handlePrint, contract
                 {/* Área do Documento (A4 simulado) */}
                 <div className="flex-1 overflow-y-auto p-8 bg-slate-200/50 flex justify-center custom-scrollbar">
                     <div className={activeTab === 'contract' ? 'block w-full' : 'hidden'}>
-                        <ContractDocument ref={contractRef} {...companyData} />
+                        <ContractDocument ref={contractRef} {...documentProps} />
                     </div>
 
                     <div className={activeTab === 'proxy' ? 'block w-full' : 'hidden'}>
-                        <ProxyDocument ref={proxyRef} {...companyData} />
+                        <ProxyDocument ref={proxyRef} {...documentProps} />
                     </div>
                 </div>
             </div>

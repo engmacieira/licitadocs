@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
 import { useAuth } from '../../contexts/AuthContext';
+import type { Company, UserCompany } from '../../types';
 import { DeclarationSection } from './components/DeclarationSection';
 import { AttestationSection } from './components/AttestationSection';
 
@@ -13,8 +14,8 @@ import { type CompanyDocData } from './utils/docxGenerator';
 export function TemplatesOrchestrator() {
     const { currentCompany, userProfile } = useAuth();
 
-    const company = currentCompany as any;
-    const user = userProfile as any;
+    const company = currentCompany as (UserCompany & Partial<Company>) | null;
+    const user = userProfile;
 
     if (!company) {
         return (

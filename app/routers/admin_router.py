@@ -2,9 +2,7 @@
 Router Administrativo (Backoffice).
 Gerenciamento global de empresas, status de acesso e documentos via painel do Admin.
 """
-import os
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Query
-from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
@@ -17,16 +15,13 @@ from app.core.database import get_db
 from app.dependencies import require_role
 from app.models.user_model import User, UserRole
 from app.schemas.company_schemas import CompanyCreate, CompanyUpdate, CompanyResponse
-
-# Constantes de Segurança
-MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
-
-# Repositórios e Utilitários
 from app.repositories.company_repository import CompanyRepository
-from app.repositories.user_repository import UserRepository
 from app.repositories.document_repository import DocumentRepository
 from app.services.document_notification_service import DocumentNotificationService
 from app.utils.file_helper import save_upload_file
+
+# Constantes de Segurança
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 # Prefixo /admin + Tag "Administração" organiza tudo no Swagger
 router = APIRouter(prefix="/admin", tags=["Administração (Backoffice)"])

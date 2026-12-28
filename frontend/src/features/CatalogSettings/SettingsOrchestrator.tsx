@@ -4,6 +4,7 @@ import { Folder, FileText, Plus, Edit2, Trash2, Settings as SettingsIcon } from 
 
 import { documentService } from '../../services/documentService';
 import type { DocumentCategoryDTO, DocumentTypeDTO } from '../../types';
+import { getApiErrorDetail } from '../../utils/apiError';
 
 // Subcomponentes da Feature
 import { CategoryModal } from './components/CategoryModal';
@@ -35,7 +36,7 @@ export function SettingsOrchestrator() {
         try {
             const data = await documentService.getTypes();
             setCategories(data);
-        } catch (error) {
+        } catch {
             toast.error("Erro ao carregar o catálogo de documentos.");
         } finally {
             setIsLoading(false);
@@ -43,8 +44,25 @@ export function SettingsOrchestrator() {
     }, []);
 
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        let isActive = true;
+
+        const initCatalog = async () => {
+            try {
+                const data = await documentService.getTypes();
+                if (isActive) setCategories(data);
+            } catch {
+                if (isActive) toast.error("Erro ao carregar o catálogo de documentos.");
+            } finally {
+                if (isActive) setIsLoading(false);
+            }
+        };
+
+        void initCatalog();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     /**
      * Gere a exclusão de uma categoria após confirmação visual.
@@ -58,8 +76,8 @@ export function SettingsOrchestrator() {
             await documentService.deleteCategory(id);
             toast.success("Categoria apagada com sucesso!");
             loadData();
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao apagar categoria.");
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao apagar categoria.");
         }
     };
 
@@ -75,8 +93,8 @@ export function SettingsOrchestrator() {
             await documentService.deleteType(id);
             toast.success("Tipo de documento apagado com sucesso!");
             loadData();
-        } catch (error: any) {
-            toast.error(error.response?.data?.detail || "Erro ao apagar tipo de documento.");
+        } catch (error: unknown) {
+            toast.error(getApiErrorDetail(error) || "Erro ao apagar tipo de documento.");
         }
     };
 

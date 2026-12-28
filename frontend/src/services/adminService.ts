@@ -80,7 +80,7 @@ export const adminService = {
     getAuditLogs: async (filters: AuditLogFilters): Promise<PaginatedAuditLogs> => {
         // Remove undefined values to not send `param=undefined` in query
         const cleanFilters = Object.fromEntries(
-            Object.entries(filters).filter(([_, v]) => v !== undefined && v !== '')
+            Object.entries(filters).filter(([, v]) => v !== undefined && v !== '')
         );
 
         const response = await api.get<PaginatedAuditLogs>('/admin/audit-logs', {

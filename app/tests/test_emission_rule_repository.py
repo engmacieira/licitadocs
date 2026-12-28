@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 from app.repositories.emission_rule_repository import EmissionRuleRepository
 from app.schemas.emission_rule_schemas import EmissionRuleCreate, EmissionRuleUpdate
 from app.models.emission_rule_model import EmissionRule
-from app.models.document_type_model import DocumentType
 
 def test_emission_rule_happy_path(db_session: Session, test_doc_type):
     """Valida a criação de uma regra de emissão."""

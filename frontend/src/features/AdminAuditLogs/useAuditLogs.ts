@@ -13,7 +13,7 @@ export function useAuditLogs(initialFilters: AuditLogFilters = { skip: 0, limit:
         try {
             const result = await adminService.getAuditLogs(currentFilters);
             setData(result);
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("Erro ao buscar logs de auditoria:", error);
             toast.error("Falha ao carregar os logs de auditoria. Tente novamente.");
         } finally {
@@ -23,14 +23,40 @@ export function useAuditLogs(initialFilters: AuditLogFilters = { skip: 0, limit:
 
     // Fetch when filters change
     useEffect(() => {
-        fetchLogs(filters);
-    }, [filters, fetchLogs]);
+        let isActive = true;
+
+        const run = async () => {
+            try {
+                const result = await adminService.getAuditLogs(filters);
+                if (isActive) {
+                    setData(result);
+                }
+            } catch (error: unknown) {
+                if (isActive) {
+                    console.error("Erro ao buscar logs de auditoria:", error);
+                    toast.error("Falha ao carregar os logs de auditoria. Tente novamente.");
+                }
+            } finally {
+                if (isActive) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        void run();
+
+        return () => {
+            isActive = false;
+        };
+    }, [filters]);
 
     const handleFilterChange = (newFilters: Partial<AuditLogFilters>) => {
+        setLoading(true);
         setFilters(prev => ({ ...prev, ...newFilters, skip: 0 })); // Reset pagination on filter change
     };
 
     const handlePageChange = (newSkip: number) => {
+        setLoading(true);
         setFilters(prev => ({ ...prev, skip: newSkip }));
     };
 

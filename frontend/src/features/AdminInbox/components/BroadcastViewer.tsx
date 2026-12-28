@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Building2, ExternalLink, User, Clock, CheckCircle2, Megaphone, Plus } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import type { InboxMessage } from '../../../types';
 
 /**
  * Propriedades do componente BroadcastViewer.
  * @interface BroadcastViewerProps
  */
 interface BroadcastViewerProps {
-    activeAlert: any;
+    activeAlert?: InboxMessage;
     onClearSelection: () => void;
     onOpenModal: () => void;
 }
@@ -41,7 +42,7 @@ export function BroadcastViewer({ activeAlert, onClearSelection, onOpenModal }: 
                         <div className="flex flex-wrap items-center gap-3 mb-6 pb-4 border-b border-slate-100 text-xs text-slate-500">
                             <span className="flex items-center gap-1"><User className="h-4 w-4" /> {activeAlert.sender_name}</span>
                             <span className="text-slate-300">•</span>
-                            <span className="flex items-center gap-1"><Clock className="h-4 w-4" /> {new Date(activeAlert.created_at).toLocaleString('pt-BR')}</span>
+                            <span className="flex items-center gap-1"><Clock className="h-4 w-4" /> {new Date(activeAlert.created_at ?? '').toLocaleString('pt-BR')}</span>
                             <span className="text-slate-300">•</span>
                             <span className={`flex items-center gap-1 font-medium px-2 py-0.5 rounded-full ${activeAlert.is_read ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                                 {activeAlert.is_read ? <><CheckCircle2 className="h-3 w-3" /> Lido pelo cliente</> : <><Clock className="h-3 w-3" /> Pendente de leitura</>}

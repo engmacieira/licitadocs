@@ -1,14 +1,16 @@
 import { Mail, Lock, CheckCircle2, ArrowLeft, ArrowRight } from 'lucide-react';
+import type { UseFormRegister } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
+import type { RegisterFormData } from '../../../schemas/registerSchema';
 
 /**
  * Propriedades para o componente Step3Credentials.
  * @interface Step3CredentialsProps
  */
 interface Step3CredentialsProps {
-    register: any;
-    errors: any;
+    register: UseFormRegister<RegisterFormData>;
+    errors: Partial<Record<keyof RegisterFormData, { message?: string }>>;
     nextStep: () => void;
     setStep: (step: number) => void;
 }

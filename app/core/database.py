@@ -7,7 +7,6 @@ import sys
 import uuid
 from sqlalchemy import create_engine, Column, DateTime
 from sqlalchemy.orm import sessionmaker, declarative_base
-from sqlalchemy.sql import func
 from app.core.config import settings
 
 # Protocolo de Tolerância Zero (A validação agora é feita pelo Pydantic no config.py)

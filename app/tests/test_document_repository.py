@@ -145,7 +145,7 @@ def test_type_crud_extended(db_session: Session, test_category, test_doc_type, t
         DocumentRepository.delete_type(db_session, "invalid_id")
         
     # Delete blocked by certificates
-    cert = DocumentRepository.create_certificate(db_session, test_doc_type.id, "c.pdf", "/p", test_company.id)
+    DocumentRepository.create_certificate(db_session, test_doc_type.id, "c.pdf", "/p", test_company.id)
     with pytest.raises(ValueError, match="Não é possível excluir este Tipo. Já existem certidões"):
         DocumentRepository.delete_type(db_session, test_doc_type.id)
 

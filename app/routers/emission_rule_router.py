@@ -10,15 +10,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.models.user_model import User, UserRole
-from app.models.emission_rule_model import EmissionRule
 from app.repositories.emission_rule_repository import EmissionRuleRepository
 from app.repositories.emission_request_repository import EmissionRequestRepository
 from app.schemas.emission_rule_schemas import EmissionRuleCreate, EmissionRuleUpdate, EmissionRuleResponse
 from app.schemas.emission_request_schemas import (
     EmissionRequestCreate,
     EmissionRequestUpdate,
-    EmissionRequestResponse,
-    EmissionRequestStatus
+    EmissionRequestResponse
 )
 from app.dependencies import get_current_active_user, require_role, verify_company_access
 
