@@ -79,8 +79,34 @@ export function AdminLeadsPage() {
     }, [search, uf, contactStatus, skip]);
 
     useEffect(() => {
-        void fetchLeads();
-    }, [fetchLeads]);
+        let isActive = true;
+
+        const run = async () => {
+            try {
+                const response = await pncpLeadService.listLeads({
+                    search: search.trim() || undefined,
+                    uf: uf || undefined,
+                    contact_status: contactStatus,
+                    skip,
+                    limit: DEFAULT_PAGE_LIMIT,
+                });
+                if (!isActive) return;
+                setLeads(response.items);
+                setTotal(response.total);
+                setStats(response.stats);
+            } catch {
+                if (isActive) toast.error('Erro ao carregar leads do PNCP');
+            } finally {
+                if (isActive) setLoading(false);
+            }
+        };
+
+        void run();
+
+        return () => {
+            isActive = false;
+        };
+    }, [search, uf, contactStatus, skip]);
 
     const handleSyncLeads = async (payload: PncpLeadSyncRequest) => {
         setIsSyncing(true);

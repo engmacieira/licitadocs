@@ -68,13 +68,16 @@ export function TermsAcceptanceOrchestrator() {
      */
     useEffect(() => {
         const docContainer = document.getElementById('main-doc-content');
-        if (docContainer) {
-            docContainer.scrollTop = 0;
+        if (!docContainer) return;
+
+        docContainer.scrollTop = 0;
+        const frameId = requestAnimationFrame(() => {
             if (docContainer.scrollHeight <= docContainer.clientHeight) {
                 setHasReadTerms(true);
                 setTermsScrollProgress(100);
             }
-        }
+        });
+        return () => cancelAnimationFrame(frameId);
     }, []);
 
     /**

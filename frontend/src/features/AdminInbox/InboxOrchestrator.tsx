@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import api from '../../services/api';
@@ -49,11 +49,61 @@ export function InboxOrchestrator() {
     // --- CONTAGEM GLOBAL ---
     const { fetchUnreadCount } = useUnreadCount();
 
+    const loadTickets = useCallback(async () => {
+        setIsLoading(true);
+        try {
+            const { data } = await api.get<InboxMessage[]>('/messages/admin/all');
+            setMessages(data);
+        } catch {
+            toast.error("Erro ao carregar a caixa de entrada.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    const loadAlerts = useCallback(async () => {
+        try {
+            const { data } = await api.get<InboxMessage[]>('/messages/admin/alerts');
+            setAlerts(data);
+        } catch {
+            toast.error("Erro ao carregar o histórico de avisos.");
+        }
+    }, []);
+
     // --- CARREGAMENTO INICIAL ---
     useEffect(() => {
-        loadTickets();
-        loadAlerts();
-        companyService.getAll().then(setCompanies).catch(console.error);
+        let isActive = true;
+
+        const initInbox = async () => {
+            try {
+                const { data } = await api.get<InboxMessage[]>('/messages/admin/all');
+                if (isActive) setMessages(data);
+            } catch {
+                if (isActive) toast.error("Erro ao carregar a caixa de entrada.");
+            } finally {
+                if (isActive) setIsLoading(false);
+            }
+        };
+
+        void initInbox();
+
+        api.get<InboxMessage[]>('/messages/admin/alerts')
+            .then(({ data }) => {
+                if (isActive) setAlerts(data);
+            })
+            .catch(() => {
+                if (isActive) toast.error("Erro ao carregar o histórico de avisos.");
+            });
+
+        companyService.getAll()
+            .then((data) => {
+                if (isActive) setCompanies(data);
+            })
+            .catch(console.error);
+
+        return () => {
+            isActive = false;
+        };
     }, []);
 
     // --- MARCAR TICKET COMO LIDO AO ABRIR ---
@@ -66,28 +116,7 @@ export function InboxOrchestrator() {
                 })
                 .catch(() => console.error("Erro ao marcar ticket como lido."));
         }
-    }, [selectedTicketId, fetchUnreadCount]);
-
-    const loadTickets = async () => {
-        setIsLoading(true);
-        try {
-            const { data } = await api.get<InboxMessage[]>('/messages/admin/all');
-            setMessages(data);
-        } catch {
-            toast.error("Erro ao carregar a caixa de entrada.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const loadAlerts = async () => {
-        try {
-            const { data } = await api.get<InboxMessage[]>('/messages/admin/alerts');
-            setAlerts(data);
-        } catch {
-            toast.error("Erro ao carregar o histórico de avisos.");
-        }
-    };
+    }, [selectedTicketId, fetchUnreadCount, loadTickets]);
 
     /**
      * Lógica de Filtragem e Ordenação de Tickets [US-2903]

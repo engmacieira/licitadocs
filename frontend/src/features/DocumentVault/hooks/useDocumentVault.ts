@@ -7,8 +7,8 @@ import type { DocumentDTO, Company } from '../../../types';
 export function useDocumentVault() {
     // --- ESTADOS DE DADOS ---
     const [companies, setCompanies] = useState<Company[]>([]);
-    const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
-    const [loadingCompanies, setLoadingCompanies] = useState(false);
+    const [selectedCompanyId, setSelectedCompanyIdState] = useState<string>("");
+    const [loadingCompanies, setLoadingCompanies] = useState(true);
     const [documents, setDocuments] = useState<DocumentDTO[]>([]);
     const [loadingDocs, setLoadingDocs] = useState(false);
 
@@ -16,23 +16,44 @@ export function useDocumentVault() {
     const [pendingNotes, setPendingNotes] = useState("");
     const [isSavingNotes, setIsSavingNotes] = useState(false);
 
-    /** Carrega a lista de empresas ao inicializar. */
-    const loadCompanies = useCallback(async () => {
-        setLoadingCompanies(true);
-        try {
-            const data = await companyService.getAll();
-            setCompanies(data);
-        } catch (error) {
-            console.error(error);
-            toast.error("Erro ao carregar lista de empresas.");
-        } finally {
-            setLoadingCompanies(false);
+    /** Seleciona uma empresa e sincroniza pendências/estado de carregamento sem setState síncrono em effect. */
+    const setSelectedCompanyId = useCallback((companyId: string) => {
+        setSelectedCompanyIdState(companyId);
+        if (!companyId) {
+            setDocuments([]);
+            setPendingNotes("");
+            setLoadingDocs(false);
+            return;
         }
-    }, []);
+        setLoadingDocs(true);
+        const company = companies.find(c => c.id === companyId);
+        setPendingNotes(company?.pending_docs_notes || "");
+    }, [companies]);
 
+    /** Carrega a lista de empresas ao inicializar. */
     useEffect(() => {
-        loadCompanies();
-    }, [loadCompanies]);
+        let isActive = true;
+
+        const initCompanies = async () => {
+            try {
+                const data = await companyService.getAll();
+                if (isActive) setCompanies(data);
+            } catch (error) {
+                if (isActive) {
+                    console.error(error);
+                    toast.error("Erro ao carregar lista de empresas.");
+                }
+            } finally {
+                if (isActive) setLoadingCompanies(false);
+            }
+        };
+
+        void initCompanies();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     /** Busca os documentos da empresa selecionada. */
     const loadDocuments = useCallback(async (companyId: string) => {
@@ -48,20 +69,32 @@ export function useDocumentVault() {
         }
     }, []);
 
-    /** Monitoriza a troca de empresa. */
+    /** Monitoriza a troca de empresa para buscar documentos no backend. */
     useEffect(() => {
-        if (!selectedCompanyId) {
-            setDocuments([]);
-            setPendingNotes("");
-            return;
-        }
-        loadDocuments(selectedCompanyId);
+        if (!selectedCompanyId) return;
 
-        const company = companies.find(c => c.id === selectedCompanyId);
-        if (company) {
-            setPendingNotes(company.pending_docs_notes || "");
-        }
-    }, [selectedCompanyId, companies, loadDocuments]);
+        let isActive = true;
+
+        const fetchDocs = async () => {
+            try {
+                const docs = await documentService.getAll(selectedCompanyId);
+                if (isActive) setDocuments(docs);
+            } catch (error) {
+                if (isActive) {
+                    console.error(error);
+                    toast.error("Erro ao carregar documentos.");
+                }
+            } finally {
+                if (isActive) setLoadingDocs(false);
+            }
+        };
+
+        void fetchDocs();
+
+        return () => {
+            isActive = false;
+        };
+    }, [selectedCompanyId]);
 
     /** Exclui um documento. */
     const handleDeleteDocument = async (doc: DocumentDTO) => {

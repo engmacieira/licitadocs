@@ -45,54 +45,23 @@ export function EmissionOrchestrator() {
     const [whatsappBody, setWhatsappBody] = useState("");
 
     /**
-     * 1. Carrega a Regra Específica e a lista total de Empresas ao abrir a página.
+     * Monta os textos padrão de E-mail e WhatsApp para a regra e empresa selecionada.
      */
-    useEffect(() => {
-        async function loadData() {
-            try {
-                if (ruleId) {
-                    const ruleData = await emissionRuleService.getById(ruleId);
-                    setRule(ruleData);
-                }
-                const companiesData = await companyService.getAll();
-                setCompanies(companiesData);
-            } catch {
-                toast.error("Erro ao carregar dados. Verifique a conexão.");
-                navigate(-1);
-            } finally {
-                setLoading(false);
-            }
-        }
-        loadData();
-    }, [ruleId, navigate]);
+    const applyTemplates = (
+        targetRule: EmissionRuleDTO | null,
+        companiesList: Company[],
+        companyId: string
+    ) => {
+        if (!targetRule) return;
 
-    /**
-     * 2. Carrega o Histórico REAL sempre que a empresa for selecionada ou alterada.
-     */
-    useEffect(() => {
-        if (ruleId && selectedCompanyId) {
-            emissionRequestService.getByRuleAndCompany(ruleId, selectedCompanyId)
-                .then(data => setRequestHistory(data))
-                .catch(() => toast.error("Falha ao carregar o histórico desta empresa."));
-        } else {
-            setRequestHistory([]);
-        }
-    }, [ruleId, selectedCompanyId]);
-
-    /**
-     * 3. Atualiza os Textos (Templates) dinamicamente injetando os dados da Empresa e da Regra.
-     */
-    useEffect(() => {
-        if (!rule) return;
-
-        const selectedCompany = companies.find(c => c.id === selectedCompanyId);
+        const selectedCompany = companiesList.find(c => c.id === companyId);
         const companyName = selectedCompany?.razao_social || selectedCompany?.name || "[NOME DA EMPRESA]";
         const companyCnpj = selectedCompany?.cnpj || "[00.000.000/0000-00]";
 
         setEmailSubject(`REQUERIMENTO: Emissão de Certidão Negativa de Débitos (CND) - ${companyName} - CNPJ: ${companyCnpj}`);
 
         setEmailBody(
-            `À Secretaria de Fazenda / Setor de Tributação do Município de ${rule.city || '[MUNICÍPIO]'}/${rule.state || '[UF]'},\n\n` +
+            `À Secretaria de Fazenda / Setor de Tributação do Município de ${targetRule.city || '[MUNICÍPIO]'}/${targetRule.state || '[UF]'},\n\n` +
             `Prezado(a) Servidor(a),\n\n` +
             `Na qualidade de procuradores devidamente constituídos, viemos por meio deste solicitar a emissão da Certidão Negativa de Débitos Municipais (CND), ou Positiva com Efeitos de Negativa (CPEN), em nome da pessoa jurídica ${companyName}, inscrita no CNPJ sob o nº ${companyCnpj}.\n\n` +
             `Informamos que a presente solicitação tem caráter de urgência para fins de habilitação em processos licitatórios, em estrita observância às exigências da Nova Lei de Licitações e Contratos Administrativos (Lei nº 14.133/2021).\n\n` +
@@ -113,7 +82,70 @@ export function EmissionOrchestrator() {
             `Enviamos hoje um requerimento para o e-mail do setor solicitando a emissão da CND Municipal da empresa, com o Contrato Social e a nossa Procuração em anexo.\n\n` +
             `Vocês poderiam, por gentileza, confirmar o recebimento do e-mail e nos informar se há um número de protocolo ou uma previsão para a emissão da certidão? Muito obrigado pelo apoio!`
         );
-    }, [selectedCompanyId, rule, companies]);
+    };
+
+    const handleSelectCompany = (companyId: string) => {
+        setSelectedCompanyId(companyId);
+        if (!companyId) {
+            setRequestHistory([]);
+        }
+        applyTemplates(rule, companies, companyId);
+    };
+
+    /**
+     * 1. Carrega a Regra Específica e a lista total de Empresas ao abrir a página.
+     */
+    useEffect(() => {
+        let isActive = true;
+        const initialCompanyId = searchParams.get('companyId') || "";
+
+        async function loadData() {
+            try {
+                let ruleData: EmissionRuleDTO | null = null;
+                if (ruleId) {
+                    ruleData = await emissionRuleService.getById(ruleId);
+                    if (isActive) setRule(ruleData);
+                }
+                const companiesData = await companyService.getAll();
+                if (!isActive) return;
+
+                setCompanies(companiesData);
+                applyTemplates(ruleData, companiesData, initialCompanyId);
+            } catch {
+                if (isActive) {
+                    toast.error("Erro ao carregar dados. Verifique a conexão.");
+                    navigate(-1);
+                }
+            } finally {
+                if (isActive) setLoading(false);
+            }
+        }
+        void loadData();
+
+        return () => {
+            isActive = false;
+        };
+    }, [ruleId, navigate, searchParams]);
+
+    /**
+     * 2. Carrega o Histórico REAL sempre que a empresa for selecionada ou alterada.
+     */
+    useEffect(() => {
+        if (!ruleId || !selectedCompanyId) return;
+
+        let isActive = true;
+        emissionRequestService.getByRuleAndCompany(ruleId, selectedCompanyId)
+            .then(data => {
+                if (isActive) setRequestHistory(data);
+            })
+            .catch(() => {
+                if (isActive) toast.error("Falha ao carregar o histórico desta empresa.");
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [ruleId, selectedCompanyId]);
 
     /**
      * Integração REAL: Registar disparo de e-mail no Banco de Dados.
@@ -201,7 +233,7 @@ export function EmissionOrchestrator() {
                 <CompanySelector
                     companies={companies}
                     selectedCompanyId={selectedCompanyId}
-                    setSelectedCompanyId={setSelectedCompanyId}
+                    setSelectedCompanyId={handleSelectCompany}
                     rule={rule}
                 />
             </div>

@@ -62,8 +62,32 @@ export function RulesOrchestrator() {
     }, []);
 
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        let isActive = true;
+
+        const initRules = async () => {
+            try {
+                const [rulesData, categoriesData] = await Promise.all([
+                    emissionRuleService.getAll(),
+                    documentService.getTypes()
+                ]);
+                if (!isActive) return;
+
+                setRules(rulesData);
+                const allTypes = categoriesData.flatMap((category) => category.types || []);
+                setDocTypes(allTypes);
+            } catch {
+                if (isActive) toast.error("Erro ao carregar dados dos diretórios.");
+            } finally {
+                if (isActive) setLoading(false);
+            }
+        };
+
+        void initRules();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     /**
      * Cruza as regras com o tipo de documento para saber a qual aba elas pertencem

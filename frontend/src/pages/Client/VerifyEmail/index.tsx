@@ -13,23 +13,21 @@ export function VerifyEmailPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
 
-    // Estados de UI
-    const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-    const [message, setMessage] = useState('Validando o seu e-mail...');
+    const token = searchParams.get('token');
+
+    // Estados de UI (inicializa diretamente em 'error' se o token estiver ausente na URL)
+    const [status, setStatus] = useState<'loading' | 'success' | 'error'>(() => (token ? 'loading' : 'error'));
+    const [message, setMessage] = useState(() =>
+        token ? 'Validando o seu e-mail...' : 'Token de verificação ausente na URL.'
+    );
     const [isResending, setIsResending] = useState(false);
     const [countdown, setCountdown] = useState(3);
 
-    const token = searchParams.get('token');
-
     // Efeito inicial para validar o token assim que a página carrega
     useEffect(() => {
-        let isMounted = true;
+        if (!token) return;
 
-        if (!token) {
-            setStatus('error');
-            setMessage('Token de verificação ausente na URL.');
-            return;
-        }
+        let isMounted = true;
 
         api.get(`/auth/verify-email?token=${token}`)
             .then((res) => {

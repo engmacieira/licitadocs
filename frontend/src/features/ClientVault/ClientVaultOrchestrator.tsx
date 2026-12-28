@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { ShieldCheck } from 'lucide-react';
 
@@ -30,30 +30,37 @@ export function ClientVaultOrchestrator() {
     const [searchTerm, setSearchTerm] = useState('');
 
     const isAdmin = user?.role === 'admin';
+    const currentCompanyId = currentCompany?.id;
 
     /**
      * Carrega a lista de documentos associados à empresa do cliente.
      */
-    const loadData = useCallback(async () => {
-        // Se for cliente e não tiver empresa carregada no contexto, aguarda.
-        if (!isAdmin && !currentCompany?.id) return;
-
-        setLoading(true);
-        try {
-            const companyId = isAdmin ? undefined : currentCompany?.id;
-            const data = await documentService.getAll(companyId);
-            setDocuments(data);
-        } catch (error) {
-            console.error(error);
-            toast.error("Não foi possível carregar os documentos do cofre.");
-        } finally {
-            setLoading(false);
-        }
-    }, [isAdmin, currentCompany?.id]);
-
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        if (!isAdmin && !currentCompanyId) return;
+
+        let isActive = true;
+
+        const initVault = async () => {
+            try {
+                const companyId = isAdmin ? undefined : currentCompanyId;
+                const data = await documentService.getAll(companyId);
+                if (isActive) setDocuments(data);
+            } catch (error) {
+                if (isActive) {
+                    console.error(error);
+                    toast.error("Não foi possível carregar os documentos do cofre.");
+                }
+            } finally {
+                if (isActive) setLoading(false);
+            }
+        };
+
+        void initVault();
+
+        return () => {
+            isActive = false;
+        };
+    }, [isAdmin, currentCompanyId]);
 
     /**
      * MÁGICA: Filtro Turbinado.

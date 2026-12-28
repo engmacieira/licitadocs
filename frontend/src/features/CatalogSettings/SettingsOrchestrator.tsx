@@ -44,8 +44,25 @@ export function SettingsOrchestrator() {
     }, []);
 
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        let isActive = true;
+
+        const initCatalog = async () => {
+            try {
+                const data = await documentService.getTypes();
+                if (isActive) setCategories(data);
+            } catch {
+                if (isActive) toast.error("Erro ao carregar o catálogo de documentos.");
+            } finally {
+                if (isActive) setIsLoading(false);
+            }
+        };
+
+        void initCatalog();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     /**
      * Gere a exclusão de uma categoria após confirmação visual.
