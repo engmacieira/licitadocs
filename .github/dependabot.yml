@@ -19,7 +19,7 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     target-branch: "develop"
-    # pyproject.toml declara apenas dependências diretas (>=); pins exatos ficam no uv.lock
+    # pyproject.toml declara apenas dependências diretas (>=); pins exato ficam no uv.lock
     schedule:
       interval: "weekly"
       day: "monday"
@@ -37,6 +37,10 @@ updates:
       - dependency-name: "sqlalchemy"
         update-types:
           - "version-update:semver-minor"
+      # supabase 2.x exige httpx <0.29; evita tentativas de bump para httpx 0.29+ / supabase 3.0 alpha
+      - dependency-name: "httpx"
+        versions:
+          - ">= 0.29.0"
     groups:
       python-minor-patch:
         update-types:
