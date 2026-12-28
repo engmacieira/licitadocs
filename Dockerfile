@@ -1,5 +1,5 @@
 # Usa uma imagem oficial e leve do Python alinhada com .python-version (3.12)
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # Copia o binário oficial do uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
