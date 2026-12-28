@@ -29,11 +29,11 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
 ## Arquitetura, Regras e Padrões Ativos
 
 ### 1. Pipeline CI/CD (`.github/workflows/ci.yml` & `cd-smoke-test.yml`)
-- **Gatilhos (`ci.yml`):** `pull_request` e `push` em `[develop, main]`, `schedule` semanal (segundas 09:00 UTC para secret scanning e `dependency-audit`) e `workflow_dispatch`. `concurrency.cancel-in-progress` cancela apenas execuções obsoletas de `pull_request` (nunca cancela `push` em `develop`/`main`).
+- **Gatilhos (`ci.yml`):** fluxo 100% orientado a Pull Request — `pull_request` em `[develop, main]` (sem `on.push`, evitando reexecuções duplicadas pós-merge), `schedule` semanal (segundas 09:00 UTC para secret scanning e `dependency-audit`) e `workflow_dispatch` (validação completa sob demanda). `concurrency.cancel-in-progress` cancela apenas execuções obsoletas de `pull_request` (nunca cancela execuções manuais ou agendadas).
 - **Hardening de Supply Chain:** `permissions: contents: read` por padrão; todas as GitHub Actions fixadas por **commit SHA completo**; download do Gitleaks validado via checksum `sha256sum -c`; `.github/dependabot.yml` monitorando `github-actions`, `uv`, `npm` e `docker`.
 - **Jobs principais:**
-  1. `changes` (`dorny/paths-filter`): detecta alterações em `backend` (incluindo `Dockerfile`), `frontend`, `docker_backend` e `docker_frontend`; em `push` para `develop`/`main` ou `workflow_dispatch` ativa validação completa; em `schedule` desativa builds/testes.
-  2. `security`: executa Gitleaks v8.24.2 com verificação SHA-256 em todo evento (range de commits em PR/push ou working tree em manual/schedule).
+  1. `changes` (`dorny/paths-filter` com `predicate-quantifier: some-with-excludes`): detecta alterações em `backend` (incluindo `.coveragerc` e `Dockerfile`, excluindo `app/**/*.md` e `alembic/README`), `frontend` (excluindo `frontend/**/*.md`), `docker_backend` (incluindo `alembic.ini`) e `docker_frontend`; em `workflow_dispatch` ativa validação completa; em `schedule` desativa builds/testes.
+  2. `security`: executa Gitleaks v8.24.2 com verificação SHA-256 em todo evento (range de commits em `pull_request` ou working tree em `workflow_dispatch`/`schedule`).
   3. `backend-quality`: `ruff check --output-format=github app alembic` (bloqueante) + checagem incremental em arquivos Python alterados no PR (`ruff format --check` e `ruff check --select I,B,UP,S --ignore B008,S101,S105`) + resumo de segurança (`--select S`) no `$GITHUB_STEP_SUMMARY`.
   4. `backend-migrations`: Postgres 15 em `--tmpfs`, valida **único head** (`alembic heads` == 1), executa `uv run alembic upgrade head` uma única vez por execução e roda `uv run alembic check` (advisory até conciliar models sem migration pendente).
   5. `backend-tests` (4 shards, `fail-fast: false`): Python `3.12` via `uv`, Postgres 15 (`5435:5432`, `--tmpfs`), variáveis sintéticas (sem secrets reais), `pytest --splits 4 --group <1..4> --splitting-algorithm=least_duration --durations=10 --junitxml=... --cov=app` com upload de artefatos JUnit/coverage e resumo no `$GITHUB_STEP_SUMMARY`.
@@ -41,7 +41,7 @@ description: Guia operacional para QA (Pytest, Vitest, Playwright E2E), pipeline
   7. `frontend-tests` (3 shards, `fail-fast: false`): Node `22`, `vitest run --shard=<1..3>/3 --reporter=junit --coverage` com upload de artefatos e resumo no `$GITHUB_STEP_SUMMARY`.
   8. `frontend-e2e`: Node `22`, cache de `~/.cache/ms-playwright`, `playwright install chromium` + `install-deps`, `npm run test:e2e` com upload do relatório HTML em falha.
   9. `docker-build`: validação de build (`push: false` + cache GHA) de `Dockerfile` e `frontend/Dockerfile` quando seus manifestos/Dockerfiles mudam.
-  10. `dependency-audit` (advisory): roda em PR/push para `main`, `schedule` semanal e manual; executa `pip-audit --no-dev` e `npm audit --omit=dev --audit-level=high` publicando tabela resumo no `$GITHUB_STEP_SUMMARY`.
+  10. `dependency-audit` (advisory): roda em PR para `main`, `schedule` semanal e `workflow_dispatch`; executa `pip-audit --no-dev` e `npm audit --omit=dev --audit-level=high` publicando tabela resumo no `$GITHUB_STEP_SUMMARY`.
   11. `ci-gate`: portão único obrigatório para Branch Protection (`if: always()`), consolidando o resultado de todos os jobs obrigatórios/condicionais em tabela resumo.
 - **Smoke Test Pós-Deploy (`cd-smoke-test.yml`):** dispara em `push` para `main` (após janela de 90s) e `workflow_dispatch`, validando disponibilidade HTTP do Frontend (`vars.PROD_WEB_URL || https://licitadocs.com.br`) e da API (`vars.PROD_API_URL`, se configurada).
 
