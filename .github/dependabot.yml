@@ -34,6 +34,11 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
+      # SQLAlchemy 2.1+ trocou o driver padrão de psycopg2 para psycopg (v3);
+      # manter na série 2.0.x até migração planejada do driver PostgreSQL (Supabase/Neon)
+      - dependency-name: "sqlalchemy"
+        update-types:
+          - "version-update:semver-minor"
     groups:
       python-minor-patch:
         update-types:
