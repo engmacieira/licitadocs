@@ -94,7 +94,7 @@ dependencies = [
     "redis>=8.2.1",
     "requests==2.32.5",
     "requests-oauthlib==2.0.0",
-    "rich==14.3.4",
+    "rich==15.0.0",
     "rsa==4.9.1",
     "s3transfer==0.16.0",
     "sentry-sdk==2.63.0",
