@@ -55,7 +55,8 @@ jobs:
           WEB_URL: ${{ inputs.web_url || vars.PROD_WEB_URL || 'https://licitadocs.com.br' }}
         run: |
           echo "Verificando Frontend em: ${WEB_URL}"
-          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 5 --retry-delay 10 --max-time 15 -L "${WEB_URL}" || echo "000")
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 5 --retry-delay 10 --max-time 15 -L "${WEB_URL}" || true)
+          STATUS="${STATUS:-000}"
           echo "http_code=${STATUS}" >> "$GITHUB_OUTPUT"
           echo "url=${WEB_URL}" >> "$GITHUB_OUTPUT"
           if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
@@ -80,7 +81,8 @@ jobs:
 
           HEALTH_URL="${API_URL%/}/"
           echo "Verificando Backend API em: ${HEALTH_URL}"
-          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 6 --retry-delay 15 --max-time 20 "${HEALTH_URL}" || echo "000")
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --retry 6 --retry-delay 15 --max-time 20 "${HEALTH_URL}" || true)
+          STATUS="${STATUS:-000}"
           echo "url=${HEALTH_URL}" >> "$GITHUB_OUTPUT"
           if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
             echo "result=✅ HTTP ${STATUS}" >> "$GITHUB_OUTPUT"
