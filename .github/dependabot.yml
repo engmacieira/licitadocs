@@ -19,6 +19,7 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     target-branch: "develop"
+    # pyproject.toml declara apenas dependências diretas (>=); pins exatos ficam no uv.lock
     schedule:
       interval: "weekly"
       day: "monday"
