@@ -30,6 +30,9 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * Configuração do **Graphify** via `uv tool install --python 3.12 graphifyy` e `.graphifyignore` enxuto.
 
 ### Alterado
+* **Otimização da Pipeline de CI para fluxo 100% orientado a Pull Request (`.github/workflows/ci.yml`):**
+  * Removido gatilho `on.push` em `develop` e `main`, eliminando execuções duplicadas pós-merge, corridas paralelas em PRs `develop` → `main` e disparos fora de escopo; removidos também o step `Run Gitleaks (Push commits)` e o disparo redundante de `dependency-audit` em `push` na `main`.
+  * Refinado o job `changes` (`dorny/paths-filter`) com `predicate-quantifier: some-with-excludes`, inclusão de `.coveragerc` em `backend` e `alembic.ini` em `docker_backend`, e exclusão de documentação interna (`!app/**/*.md`, `!alembic/README`, `!frontend/**/*.md`).
 * `Dockerfile` atualizado para `python:3.12-slim` com binário oficial do `uv` e `uv sync --frozen --no-dev --no-install-project`.
 * Pipeline `.github/workflows/ci.yml` migrado para `astral-sh/setup-uv@v4` com cache em `uv.lock`, `uv sync --frozen` e `uv run alembic/pytest`.
 * `README.md` consolidado como única fonte de verdade de setup e operação local.

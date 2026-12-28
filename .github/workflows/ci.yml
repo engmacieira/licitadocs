@@ -1,17 +1,12 @@
 name: CI - LicitaDocs Pipeline
 
 # 🚦 GATILHOS
-# - pull_request (develop/main): validação rápida por paths-filter.
-# - push (develop/main): rede de segurança pós-merge (roda validação completa).
+# - pull_request (develop/main): validação por paths-filter (portão obrigatório via CI Gate).
 # - schedule (semanal): varredura periódica de segredos (Gitleaks) e CVEs (pip-audit / npm audit).
-# - workflow_dispatch: execução manual sob demanda.
+# - workflow_dispatch: execução manual completa sob demanda.
 # Não usar `paths:` no nível raiz para não travar Branch Protection em PRs só de docs/README.
 on:
   pull_request:
-    branches:
-      - develop
-      - main
-  push:
     branches:
       - develop
       - main
@@ -24,7 +19,7 @@ on:
 permissions:
   contents: read
 
-# 🛑 Cancela execuções obsoletas em PRs, mas NUNCA cancela validações pós-merge em develop/main
+# 🛑 Cancela execuções obsoletas em PRs, mas NUNCA cancela execuções manuais ou agendadas
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -51,21 +46,27 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
+          predicate-quantifier: some-with-excludes
           filters: |
             backend:
               - 'app/**'
+              - '!app/**/*.md'
               - 'alembic/**'
+              - '!alembic/README'
               - 'alembic.ini'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.python-version'
+              - '.coveragerc'
               - 'Dockerfile'
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
+              - '!frontend/**/*.md'
               - '.github/workflows/ci.yml'
             docker_backend:
               - 'Dockerfile'
+              - 'alembic.ini'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.python-version'
@@ -98,7 +99,7 @@ jobs:
             echo "docker_backend=${FILTER_DOCKER_BACKEND:-false}" >> "$GITHUB_OUTPUT"
             echo "docker_frontend=${FILTER_DOCKER_FRONTEND:-false}" >> "$GITHUB_OUTPUT"
           else
-            # push em develop/main ou workflow_dispatch -> validação completa
+            # workflow_dispatch -> validação completa
             echo "backend=true" >> "$GITHUB_OUTPUT"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "docker_backend=true" >> "$GITHUB_OUTPUT"
@@ -139,22 +140,6 @@ jobs:
             --log-opts="${BASE_SHA}..${HEAD_SHA}" \
             --redact \
             --verbose
-
-      - name: Run Gitleaks (Push commits)
-        if: github.event_name == 'push'
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-          CURRENT_SHA: ${{ github.sha }}
-        run: |
-          if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-            gitleaks detect --source . --no-git --redact --verbose
-          else
-            gitleaks detect \
-              --source . \
-              --log-opts="${BEFORE_SHA}..${CURRENT_SHA}" \
-              --redact \
-              --verbose
-          fi
 
       - name: Run Gitleaks (Manual / Scheduled working tree scan)
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -620,13 +605,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=frontend
 
   # ==========================================
-  # 10. 🔍 AUDITORIA DE DEPENDÊNCIAS (PR -> MAIN / PUSH MAIN / SEMANAL / MANUAL)
+  # 10. 🔍 AUDITORIA DE DEPENDÊNCIAS (PR -> MAIN / SEMANAL / MANUAL)
   # ==========================================
   dependency-audit:
     name: Dependency Audit (Advisory)
     if: >-
       (github.event_name == 'pull_request' && github.base_ref == 'main') ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule'
     runs-on: ubuntu-latest
