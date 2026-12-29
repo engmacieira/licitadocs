@@ -132,3 +132,115 @@ def test_run_backend_startup_gate_passes_when_only_non_blocking_warns(monkeypatc
 
     returned = startup_checks.run_backend_startup_gate()
     assert len(returned) == 2
+
+
+def test_check_settings_contract_does_not_leak_secret_on_import_validation_error(monkeypatch):
+    import sys
+
+    secret_token = "dummy-secret-for-test"
+
+    monkeypatch.setenv("SMTP_PASSWORD", secret_token)
+    # Simula erro de ValidationError vindo do import/instanciação de Settings
+    monkeypatch.delitem(sys.modules, "app.core.config", raising=False)
+    monkeypatch.setenv("ACCESS_TOKEN_EXPIRE_MINUTES", "not_an_int")
+
+    res = startup_checks.check_settings_contract(1.0)
+    assert res.status == "FAIL"
+    assert res.blocking is True
+    joined = " ".join(res.details) + " " + res.summary
+    assert secret_token not in joined
+
+
+def test_check_sentry_and_infinitepay_handle_invalid_port(monkeypatch):
+    monkeypatch.setenv("SENTRY_DSN", "https://public@example.invalid:bad/1")
+    res_sentry = startup_checks.check_sentry(timeout=1.0)
+    assert res_sentry.status == "FAIL"
+    assert res_sentry.blocking is True
+
+    monkeypatch.setenv("INFINITEPAY_ENABLED", "true")
+    monkeypatch.setenv("INFINITEPAY_HANDLE", "licitadocs")
+    monkeypatch.setenv("INFINITEPAY_API_URL", "https://api.infinitepay.io:bad")
+    res_ip = startup_checks.check_infinitepay(timeout=1.0)
+    assert res_ip.status == "FAIL"
+    assert res_ip.blocking is True
+
+
+def test_check_whatsapp_rejects_invalid_url_and_remote_http(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_ENABLED", "true")
+    monkeypatch.setenv("WHATSAPP_API_TOKEN", "tok_test_123")
+
+    monkeypatch.setenv("WHATSAPP_API_URL", "not-a-url")
+    res_invalid = startup_checks.check_whatsapp(timeout=1.0)
+    assert res_invalid.status == "FAIL"
+    assert res_invalid.blocking is True
+
+    monkeypatch.setenv("WHATSAPP_API_URL", "http://evolution.remote.example.com")
+    res_http = startup_checks.check_whatsapp(timeout=1.0)
+    assert res_http.status == "FAIL"
+    assert res_http.blocking is True
+
+
+def test_check_resend_flags_sender_when_no_verified_domains(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("SMTP_PASSWORD", "dummy-test-key")
+    monkeypatch.setenv("EMAILS_FROM_EMAIL", "contato@licitadocs.com.br")
+
+    class _FakeResp:
+        status_code = 200
+        content = b'{"data": []}'
+
+        def json(self):
+            return {"data": []}
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, *args, **kwargs):
+            return _FakeResp()
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    res = startup_checks.check_resend(timeout=1.0)
+    assert res.status == "WARN"
+    assert res.blocking is True
+    assert res.env_vars["EMAILS_FROM_EMAIL"] == "WARN"
+
+
+def test_check_frontend_envs_rejects_sentry_placeholder_and_matches_posthog_precedence(monkeypatch):
+    monkeypatch.delenv("VITE_SUPABASE_URL", raising=False)
+    monkeypatch.delenv("VITE_SUPABASE_ANON_KEY", raising=False)
+    monkeypatch.setenv("VITE_SENTRY_DSN", "https://public@yourserver.io/1")
+    monkeypatch.setenv("VITE_POSTHOG_KEY", "")
+    monkeypatch.setenv("VITE_PUBLIC_POSTHOG_KEY", "phc_alias_should_be_ignored")
+
+    res = startup_checks.check_frontend_envs(timeout=1.0)
+    assert res.status == "FAIL"
+    assert res.env_vars["VITE_SENTRY_DSN"] == "FAIL"
+    # Como VITE_POSTHOG_KEY="" prevalece sobre o alias (igual ao initPostHog), PostHog não deve ser validado como OK
+    assert res.env_vars["VITE_POSTHOG_KEY"] != "OK"
+
+
+def test_smoke_env_cli_deploy_gate_respects_strict(monkeypatch):
+    from tools import smoke_env
+
+    fake_results = [
+        startup_checks.CheckResult(
+            service="redis",
+            scope="backend",
+            status="WARN",
+            summary="Timeout transitório",
+            env_vars={"REDIS_URL": "WARN"},
+            blocking=False,
+        ),
+    ]
+    monkeypatch.setattr(smoke_env, "run_checks", lambda **kwargs: fake_results)
+
+    assert smoke_env.main(["--scope", "backend", "--deploy-gate", "--json"]) == 0
+    assert smoke_env.main(["--scope", "backend", "--deploy-gate", "--strict", "--json"]) == 1

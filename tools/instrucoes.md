@@ -122,11 +122,11 @@ doppler run -- uv run python tools/smoke_env.py
 # Validar credenciais de produção (somente leitura)
 doppler run -c prd -- uv run python tools/smoke_env.py
 
-# Separar escopo: simular exatamente o gate do Render (backend) ou Vercel (frontend)
+# Separar escopo: simular o gate do Render (backend) ou diagnóstico parcial de VITE_* no ambiente atual
 doppler run -c prd -- uv run python tools/smoke_env.py --scope backend --deploy-gate
 doppler run -c prd -- uv run python tools/smoke_env.py --scope frontend
 
-# Testar o gate de build do Frontend (mesmo script executado na Vercel)
+# Para reproduzir fielmente o gate de build da Vercel (inclui VITE_API_URL e checagens obrigatórias), use:
 doppler run -c prd -- npm --prefix frontend run smoke:env -- --enforce
 
 # Filtrar serviços específicos

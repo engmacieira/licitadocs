@@ -144,9 +144,9 @@ def check_settings_contract(_timeout: float) -> CheckResult:
     try:
         from pydantic import ValidationError
 
-        from app.core.config import Settings
-
         try:
+            from app.core.config import Settings
+
             cfg = Settings()
         except ValidationError as exc:
             missing = []
@@ -215,7 +215,7 @@ def check_settings_contract(_timeout: float) -> CheckResult:
             summary=f"Erro inesperado ao validar Settings: {type(exc).__name__}",
             latency_ms=int((time.perf_counter() - start) * 1000),
             env_vars=env_vars,
-            details=[str(exc)],
+            details=[f"Falha interna ({type(exc).__name__}) durante validação de Settings."],
             blocking=True,
         )
 
@@ -289,7 +289,7 @@ def check_database(timeout: float) -> CheckResult:
         )
 
 
-def check_supabase(_timeout: float) -> CheckResult:
+def check_supabase(timeout: float) -> CheckResult:
     """Testa conexão com Supabase Storage e verifica existência dos buckets privados."""
     start = time.perf_counter()
     url = _env("SUPABASE_URL")
@@ -317,9 +317,13 @@ def check_supabase(_timeout: float) -> CheckResult:
         )
 
     try:
-        from supabase import create_client
+        from supabase import ClientOptions, create_client
 
-        client = create_client(url, key)
+        client = create_client(
+            url,
+            key,
+            options=ClientOptions(storage_client_timeout=max(1, int(timeout))),
+        )
         buckets = client.storage.list_buckets()
         bucket_names = {
             getattr(b, "name", None) or (b.get("name") if isinstance(b, dict) else None)
@@ -471,7 +475,7 @@ def check_redis(timeout: float) -> CheckResult:
         )
 
 
-def check_gemini(_timeout: float) -> CheckResult:
+def check_gemini(timeout: float) -> CheckResult:
     """Valida GOOGLE_API_KEY via leitura de metadados do modelo (sem gastar tokens)."""
     start = time.perf_counter()
     api_key = _env("GOOGLE_API_KEY")
@@ -490,8 +494,12 @@ def check_gemini(_timeout: float) -> CheckResult:
 
     try:
         from google import genai
+        from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=max(1000, int(timeout * 1000))),
+        )
         model_info = client.models.get(model=DEFAULT_GEMINI_MODEL)
         display_name = getattr(model_info, "display_name", None) or DEFAULT_GEMINI_MODEL
 
@@ -582,7 +590,8 @@ def check_resend(timeout: float) -> CheckResult:
             details.append(f"Domínios verificados no Resend: {', '.join(verified) or '(nenhum)'}")
             if from_email and "@" in from_email:
                 sender_domain = from_email.split("@", 1)[1].lower()
-                if verified and sender_domain not in [v.lower() for v in verified if v]:
+                verified_lower = [v.lower() for v in verified if v]
+                if sender_domain not in verified_lower:
                     env_vars["EMAILS_FROM_EMAIL"] = "WARN"
                     details.append(f"Domínio remetente '{sender_domain}' não está verificado no Resend.")
                     has_warning = True
@@ -688,7 +697,18 @@ def check_sentry(timeout: float) -> CheckResult:
             blocking=True,
         )
 
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        return CheckResult(
+            service="sentry",
+            scope="backend",
+            status="FAIL",
+            summary="SENTRY_DSN com porta inválida",
+            env_vars=env_vars,
+            blocking=True,
+        )
+
     try:
         with socket.create_connection((parsed.hostname, port), timeout=timeout):
             pass
@@ -751,6 +771,43 @@ def check_whatsapp(timeout: float) -> CheckResult:
             status="FAIL",
             summary="WHATSAPP_ENABLED=true, mas WHATSAPP_API_URL ou WHATSAPP_API_TOKEN ausente",
             env_vars=env_vars,
+            blocking=True,
+        )
+
+    parsed_wa = urlparse(api_url)
+    try:
+        _ = parsed_wa.port
+    except ValueError:
+        env_vars["WHATSAPP_API_URL"] = "FAIL"
+        return CheckResult(
+            service="whatsapp",
+            scope="backend",
+            status="FAIL",
+            summary="WHATSAPP_API_URL com porta inválida",
+            env_vars=env_vars,
+            blocking=True,
+        )
+
+    if parsed_wa.scheme not in ("http", "https") or not parsed_wa.hostname:
+        env_vars["WHATSAPP_API_URL"] = "FAIL"
+        return CheckResult(
+            service="whatsapp",
+            scope="backend",
+            status="FAIL",
+            summary="WHATSAPP_API_URL em formato inválido (esperado http:// ou https:// com host)",
+            env_vars=env_vars,
+            blocking=True,
+        )
+
+    if parsed_wa.scheme == "http" and parsed_wa.hostname not in ("localhost", "127.0.0.1", "::1"):
+        env_vars["WHATSAPP_API_URL"] = "FAIL"
+        return CheckResult(
+            service="whatsapp",
+            scope="backend",
+            status="FAIL",
+            summary="WHATSAPP_API_URL deve usar HTTPS para hosts remotos",
+            env_vars=env_vars,
+            details=["Recusado envio de token WhatsApp sem TLS para host remoto."],
             blocking=True,
         )
 
@@ -842,7 +899,30 @@ def check_infinitepay(timeout: float) -> CheckResult:
         )
 
     parsed = urlparse(api_url)
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        env_vars["INFINITEPAY_API_URL"] = "FAIL"
+        return CheckResult(
+            service="infinitepay",
+            scope="backend",
+            status="FAIL",
+            summary="INFINITEPAY_API_URL com porta inválida",
+            env_vars=env_vars,
+            blocking=True,
+        )
+
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        env_vars["INFINITEPAY_API_URL"] = "FAIL"
+        return CheckResult(
+            service="infinitepay",
+            scope="backend",
+            status="FAIL",
+            summary="INFINITEPAY_API_URL em formato inválido",
+            env_vars=env_vars,
+            blocking=True,
+        )
+
     details: list[str] = []
     missing_prod_secret = _env("ENV").lower() == "production" and not webhook_secret
     if missing_prod_secret:
@@ -883,8 +963,18 @@ def check_frontend_envs(timeout: float) -> CheckResult:
     start = time.perf_counter()
     vite_sb_url = _env("VITE_SUPABASE_URL")
     vite_sb_key = _env("VITE_SUPABASE_ANON_KEY")
-    vite_ph_key = _env("VITE_POSTHOG_KEY") or _env("VITE_PUBLIC_POSTHOG_KEY")
-    vite_ph_host = _env("VITE_POSTHOG_HOST") or _env("VITE_PUBLIC_POSTHOG_HOST") or "https://us.i.posthog.com"
+    raw_ph_key = (
+        os.environ["VITE_POSTHOG_KEY"]
+        if "VITE_POSTHOG_KEY" in os.environ
+        else os.environ.get("VITE_PUBLIC_POSTHOG_KEY", "")
+    )
+    vite_ph_key = raw_ph_key.strip()
+    raw_ph_host = (
+        os.environ["VITE_POSTHOG_HOST"]
+        if "VITE_POSTHOG_HOST" in os.environ
+        else os.environ.get("VITE_PUBLIC_POSTHOG_HOST", "")
+    )
+    vite_ph_host = raw_ph_host.strip() or "https://us.i.posthog.com"
     vite_sentry = _env("VITE_SENTRY_DSN")
     env_vars: dict[str, VarStatus] = {
         "VITE_SUPABASE_URL": _presence_status("VITE_SUPABASE_URL"),
@@ -949,9 +1039,15 @@ def check_frontend_envs(timeout: float) -> CheckResult:
 
     if vite_sentry:
         parsed_s = urlparse(vite_sentry)
-        if not parsed_s.username or not parsed_s.hostname:
+        if (
+            "yourserver.io" in vite_sentry.lower()
+            or parsed_s.scheme not in ("http", "https")
+            or not parsed_s.username
+            or not parsed_s.hostname
+            or not parsed_s.path.strip("/")
+        ):
             env_vars["VITE_SENTRY_DSN"] = "FAIL"
-            failures.append("VITE_SENTRY_DSN em formato inválido.")
+            failures.append("VITE_SENTRY_DSN em formato inválido ou placeholder (yourserver.io).")
         else:
             env_vars["VITE_SENTRY_DSN"] = "OK"
             details.append(f"VITE_SENTRY_DSN válida ({parsed_s.hostname})")

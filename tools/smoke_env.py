@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     blockers = evaluate_blocking_failures(results)
 
     if args.deploy_gate:
-        has_failure = len(blockers) > 0
+        has_failure = len(blockers) > 0 or (args.strict and counts["WARN"] > 0)
     else:
         has_failure = counts["FAIL"] > 0 or (args.strict and counts["WARN"] > 0)
 
