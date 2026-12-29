@@ -32,7 +32,7 @@ O LicitaDocs opera com **apenas dois ambientes** (`dev` e `prd`) — **não há 
    ```bash
    doppler run -- uv run alembic heads
    ```
-3. Conferir se toda nova variável documentada no `.env.example` já está cadastrada no **Doppler** (`dev` e `prd`) e espelhada no destino correto (**Render** manualmente para backend; **Vercel** com `visibility: config` para prefixo `VITE_` no frontend).
+3. Conferir se toda nova variável documentada no `.env.example` já está cadastrada no **Doppler** (`dev` e `prd`) e espelhada no destino correto (**Render** manualmente para backend; **Vercel** com `visibility: config` para prefixo `VITE_` no frontend), validando previamente com `doppler run -c prd -- uv run python tools/smoke_env.py --scope backend --deploy-gate`.
 4. Para migrations com alterações destrutivas (drop de coluna/tabela, mudança de tipo ou backfill pesado), realizar **backup/snapshot** prévio no painel do **Supabase** antes de aplicar em `prd`.
 
 ---
@@ -60,8 +60,8 @@ doppler run -c prd -- uv run alembic current
 ## 4. Deploy (Render & Vercel)
 
 1. **Migrations primeiro:** execute o Passo 2 acima antes de liberar código que dependa de novas colunas/tabelas em `prd`.
-2. **Backend (Render — `licitadocs-api`):** o merge em `main` dispara o build via `Dockerfile` (`python:3.12-slim` + `uv sync --frozen --no-dev --no-install-project`). As variáveis de ambiente em produção são **inseridas manualmente no painel do Render** (não há sync automático com o Doppler). Valide `GET /`, os logs iniciais no painel do Render e a ausência de erros no **Sentry**.
-3. **Frontend (Vercel — `licitadocs-web`):** o merge em `main` dispara o build Vite com variáveis `VITE_*` (`visibility: config`) e publica sob o domínio protegido pelo **Cloudflare** (`licitadocs.com.br`).
+2. **Backend (Render — `licitadocs-api`):** o merge em `main` dispara o build via `Dockerfile` (`python:3.12-slim` + `uv sync --frozen --no-dev --no-install-project`). As variáveis de ambiente em produção são **inseridas manualmente no painel do Render** (não há sync automático com o Doppler). No startup (`lifespan` em `app/main.py`), `app/core/startup_checks.py` executa o smoke test de backend e aborta o deploy automaticamente em caso de falha crítica. Valide `GET /`, os logs iniciais no painel do Render e a ausência de erros no **Sentry**.
+3. **Frontend (Vercel — `licitadocs-web`):** o merge em `main` dispara o `npm run build`, que executa antes do Vite o gate `frontend/tools/smoke-env.mjs` (validando `VITE_API_URL` via `GET /`, `VITE_SUPABASE_*`, `VITE_SENTRY_DSN`, `VITE_POSTHOG_*` e bloqueando vazamento de segredos de backend) e publica sob o domínio protegido pelo **Cloudflare** (`licitadocs.com.br`).
 4. **Rollback:**
    * **Aplicação:** acione *Rollback / Redeploy* da revisão estável anterior diretamente nos painéis do **Render** (`licitadocs-api`) ou **Vercel** (`licitadocs-web`).
    * **Migration:** inspecione `downgrade()` na revisão em `alembic/versions/` e execute `doppler run -c prd -- uv run alembic downgrade -1` apenas se a reversão não causar perda de dados; em alterações irreversíveis, restaure o backup do Supabase.

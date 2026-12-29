@@ -11,6 +11,11 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 ## [Unreleased]
 
 ### Adicionado
+* **Auditoria de Variáveis de Ambiente e Gates de Deploy (`tools/smoke_env.py`, `app/core/startup_checks.py`, `frontend/tools/smoke-env.mjs`):**
+  * Smoke test CLI (`tools/smoke_env.py`) com saída detalhada por variável, suporte a `--scope all|backend|frontend`, `--deploy-gate`, `--strict` e `--json`, reutilizando o módulo compartilhado `app/core/startup_checks.py`.
+  * Gate automático de startup no **Render** via `lifespan` em `app/main.py` (ativo em `ENV=production`, pulado em `ENV=test`) aplicando política em 2 níveis (bloqueia em `FAIL`/`WARN` nos críticos `settings`, `db`, `supabase`, `resend` e em credenciais inválidas nos opcionais, tolerando timeouts transitórios de rede em `redis`/`gemini`/`sentry`).
+  * Gate automático de build na **Vercel** (`frontend/tools/smoke-env.mjs` no `npm run build`), validando `VITE_API_URL` (incluindo `GET /` no Render), `VITE_SUPABASE_*`, `VITE_SENTRY_DSN`, `VITE_POSTHOG_*` e bloqueando vazamento de segredos de backend (`DATABASE_URL`, `REDIS_URL`, `SUPABASE_KEY`, `SECRET_KEY`, `SMTP_PASSWORD`, `GOOGLE_API_KEY`) para a Vercel.
+  * Paridade completa do `.env.example` com `app/core/config.py` e `app/tests/conftest.py` (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `TEST_DATABASE_URL`, `PYTEST_USE_ALEMBIC_SCHEMA`, `STARTUP_SMOKE_TEST`).
 * **Hardening e Evolução Completa da Pipeline CI/CD (`.github/workflows/ci.yml`, `cd-smoke-test.yml`, `dependabot.yml`):**
   * Job dedicado `backend-migrations` (único head Alembic, `alembic upgrade head` executado uma única vez por pipeline e `alembic check` advisory para detecção de drift entre models e migrations).
   * Job `frontend-e2e` executando testes Playwright (Chromium com cache) e upload de relatório HTML em falhas.

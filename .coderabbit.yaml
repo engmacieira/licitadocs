@@ -1,0 +1,136 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Configuração do CodeRabbit para o LicitaDocs.
+# Objetivo: revisão de alto sinal (bugs, segurança e arquitetura), não-bloqueante e sem conflito com o CI.
+
+language: pt-BR
+early_access: false
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  collapse_walkthrough: true
+  changed_files_summary: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  poem: false
+  in_progress_fortune: false
+  suggested_labels: false
+  suggested_reviewers: false
+  fail_commit_status: false
+  abort_on_close: true
+  enable_prompt_for_ai_agents: true
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    drafts: false
+    base_branches:
+      - develop
+      - main
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+    ignore_usernames:
+      - dependabot[bot]
+
+  pre_merge_checks:
+    title:
+      mode: 'off'
+    description:
+      mode: 'off'
+    issue_assessment:
+      mode: 'off'
+
+  path_filters:
+    - '!uv.lock'
+    - '!frontend/package-lock.json'
+    - '!graphify-out/**'
+    - '!docs/**'
+    - '!CHANGELOG.md'
+    - '!legal/**'
+    - '!dummy_100kb_stream.pdf'
+    - '!**/*.min.*'
+    - '!**/*.map'
+
+  path_instructions:
+    - path: 'app/**/*.py'
+      instructions: |
+        - Respeite a arquitetura MVC/Repository: routers/ (entrada HTTP) -> services/ (regra de negócio) -> repositories/ (acesso ao banco) -> models/ e schemas/.
+        - PostgreSQL é obrigatório em todos os ambientes (nunca sugira SQLite, nem em testes).
+        - Verifique isolamento multi-tenant (company_id/tenant) e prevenção de IDOR em endpoints e queries.
+        - Nunca sugira pip install ou requirements.txt; o projeto usa exclusivamente uv (pyproject.toml + uv.lock) e Doppler para variáveis de ambiente.
+        - Foque em bugs reais, segurança, vazamento de dados/segredos e regressões; evite nitpicks de estilo já cobertos pelo Ruff.
+    - path: 'alembic/versions/**/*.py'
+      instructions: |
+        - Verifique compatibilidade estrita com PostgreSQL 15+.
+        - Confirme presença e coerência do downgrade().
+        - Sinalize operações que podem causar lock prolongado ou perda de dados em produção (ex.: DROP COLUMN, ALTER TYPE sem conversão segura, NOT NULL sem default em tabela populada).
+    - path: 'frontend/src/**/*.{ts,tsx}'
+      instructions: |
+        - Evite o uso de `any`; priorize as interfaces centralizadas em `frontend/src/types/`.
+        - A biblioteca `sonner` não suporta `toast.warning()`; sinalize se aparecer e sugira `toast.error()` ou `toast()`.
+        - O nome da aplicação (LicitaDocs) deve vir de `APP_CONFIG.name` como string pura, sem HTML/CSS segmentado.
+        - Testes unitários usam Vitest co-localizados (*.test.tsx / *.spec.tsx).
+        - Evite nitpicks já cobertos pelo ESLint/TypeScript.
+    - path: '.github/workflows/**/*.yml'
+      instructions: |
+        - Verifique princípio do menor privilégio em `permissions`.
+        - Actions de terceiros devem estar pinadas por commit SHA.
+        - Preserve a integridade do job agregador `ci-gate` usado na Branch Protection.
+
+  tools:
+    # Alinhados à stack e ao CI do LicitaDocs
+    ruff:
+      enabled: true
+    eslint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    opengrep:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    hadolint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    yamllint:
+      enabled: true
+
+    # Desabilitados para evitar conflito com Ruff/ESLint e ruído em PT-BR
+    flake8:
+      enabled: false
+    pylint:
+      enabled: false
+    biome:
+      enabled: false
+    oxc:
+      enabled: false
+    languagetool:
+      enabled: false
+    vale:
+      enabled: false
+    markdownlint:
+      enabled: false
+
+chat:
+  art: false
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - CONTRIBUTING.md
+  linear:
+    usage: auto
+    team_keys:
+      - LIC
+  learnings:
+    scope: auto

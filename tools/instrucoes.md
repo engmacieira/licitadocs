@@ -105,3 +105,38 @@ uv run python tools/check_deps.py
 
 * **Minor e Patch (automático):** o `.github/dependabot.yml` cuida toda segunda-feira às 09h (BRT) abrindo PRs agrupados contra `develop`.
 * **Segurança contínua:** o job `dependency-audit` em `.github/workflows/ci.yml` roda toda segunda-feira e em PRs para `main` (`pip-audit --no-dev` + `npm audit --omit=dev --audit-level=high`), alertando sobre CVEs mesmo em pacotes travados.
+
+---
+
+# 🧪 Guia de Uso — `tools/smoke_env.py`
+
+Script de **smoke test não-destrutivo** para validar o contrato das variáveis de ambiente (`.env.example` × `app/core/config.py`) e testar conexões reais (somente leitura) com PostgreSQL, Supabase Storage/Auth, Upstash Redis, Google Gemini, Resend, Sentry, WhatsApp, InfinitePay e variáveis `VITE_*`.
+
+* **Nunca** imprime credenciais, tokens ou senhas nos logs.
+* **Sem efeitos colaterais:** não envia e-mails reais, não dispara WhatsApp, não cria cobranças e não consome tokens do Gemini (usa consulta de metadados do modelo).
+
+```powershell
+# Validar tudo no ambiente atual injetado pelo Doppler (padrão: dev)
+doppler run -- uv run python tools/smoke_env.py
+
+# Validar credenciais de produção (somente leitura)
+doppler run -c prd -- uv run python tools/smoke_env.py
+
+# Separar escopo: simular o gate do Render (backend) ou diagnóstico parcial de VITE_* no ambiente atual
+doppler run -c prd -- uv run python tools/smoke_env.py --scope backend --deploy-gate
+doppler run -c prd -- uv run python tools/smoke_env.py --scope frontend
+
+# Para reproduzir fielmente o gate de build da Vercel (inclui VITE_API_URL e checagens obrigatórias), use:
+doppler run -c prd -- npm --prefix frontend run smoke:env -- --enforce
+
+# Filtrar serviços específicos
+doppler run -- uv run python tools/smoke_env.py --only settings,db,supabase,redis,gemini,resend
+
+# Modo estrito (trata WARN como falha) ou saída JSON
+doppler run -- uv run python tools/smoke_env.py --strict
+doppler run -- uv run python tools/smoke_env.py --json
+```
+
+### Gates automáticos de Deploy (Render & Vercel)
+* **Render (`app/main.py` → `lifespan` → `app/core/startup_checks.py`):** ativo automaticamente em `ENV=production` (pulado em `ENV=test`). Aplica a **Opção A (2 níveis)**: bloqueia o deploy em `FAIL`/`WARN` nos críticos (`settings`, `db`, `supabase`, `resend`) e em credenciais inválidas nos opcionais (`redis`, `gemini`, `sentry`, `whatsapp`, `infinitepay`), tolerando timeouts transitórios nos opcionais.
+* **Vercel (`frontend/tools/smoke-env.mjs` via `npm run build`):** ativo automaticamente quando `VERCEL=1`. Valida `VITE_API_URL` (incluindo `GET /` no Render), `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`, `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`/`VITE_POSTHOG_HOST` e bloqueia vazamento de segredos de backend para a Vercel.
