@@ -289,10 +289,26 @@ async function checkSentryFrontend() {
     };
   }
 
+  if (dsn.toLowerCase().includes('yourserver.io')) {
+    return {
+      service: 'sentry',
+      status: 'FAIL',
+      summary: 'Placeholder detectado em VITE_SENTRY_DSN (yourserver.io)',
+      latency_ms: Date.now() - start,
+      env_vars: { VITE_SENTRY_DSN: 'FAIL' },
+      details: ['initSentry() ignora DSNs contendo yourserver.io.'],
+    };
+  }
+
   try {
     const parsed = new URL(dsn);
-    if (!parsed.username || !parsed.hostname || !parsed.pathname.replace(/^\/+/, '')) {
-      throw new Error('DSN incompleta');
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      !parsed.username ||
+      !parsed.hostname ||
+      !parsed.pathname.replace(/^\/+/, '')
+    ) {
+      throw new Error('DSN inválida (esperado http(s)://<key>@<host>/<project_id>)');
     }
     const port = Number(parsed.port) || (parsed.protocol === 'https:' ? 443 : 80);
     await checkTcp(parsed.hostname, port, 8000);
@@ -318,8 +334,10 @@ async function checkSentryFrontend() {
 
 async function checkPostHogFrontend() {
   const start = Date.now();
-  const key = env('VITE_POSTHOG_KEY') || env('VITE_PUBLIC_POSTHOG_KEY');
-  const host = env('VITE_POSTHOG_HOST') || env('VITE_PUBLIC_POSTHOG_HOST') || 'https://us.i.posthog.com';
+  const key = (process.env.VITE_POSTHOG_KEY ?? process.env.VITE_PUBLIC_POSTHOG_KEY ?? '').trim();
+  const host =
+    (process.env.VITE_POSTHOG_HOST ?? process.env.VITE_PUBLIC_POSTHOG_HOST ?? '').trim() ||
+    'https://us.i.posthog.com';
 
   if (!key) {
     return {
@@ -379,6 +397,24 @@ const ICONS = {
 
 async function main() {
   if (!IS_VERCEL && !ENFORCE) {
+    if (AS_JSON) {
+      console.log(
+        JSON.stringify(
+          {
+            vercel: IS_VERCEL,
+            vercel_env: VERCEL_ENV,
+            ok: true,
+            skipped: true,
+            reason: 'Fora da Vercel — gate de rede pulado (use --enforce para validar localmente).',
+            summary: { OK: 0, WARN: 0, SKIP: 0, FAIL: 0 },
+            results: [],
+          },
+          null,
+          2,
+        ),
+      );
+      process.exit(0);
+    }
     console.log('⏭️ [FRONTEND_SMOKE] Fora da Vercel — pulando gate de rede (use --enforce para validar localmente).');
     process.exit(0);
   }
