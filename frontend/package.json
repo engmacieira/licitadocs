@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=4096\" tsc -b && vite build",
+    "smoke:env": "node tools/smoke-env.mjs",
+    "build": "node tools/smoke-env.mjs && cross-env NODE_OPTIONS=\"--max-old-space-size=4096\" tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",

@@ -2,13 +2,15 @@
 Ponto de Entrada da Aplicação (Entrypoint).
 Inicializa o FastAPI, configura Middlewares e regista as Rotas.
 """
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 # from apscheduler.schedulers.background import BackgroundScheduler
 
-# IMPORTAÇÃO DO SENTRY E DAS CONFIGURAÇÕES
+# IMPORTAÇÃO DO SENTRY, STARTUP CHECKS E DAS CONFIGURAÇÕES
 from app.core.config import settings
 from app.core.sentry import init_sentry
+from app.core.startup_checks import run_backend_startup_gate
 
 # Importações de Base de Dados e Segurança
 
@@ -58,9 +60,22 @@ docs_config = {
 
 API_VERSION = "2.1.0"
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """
+    Executa o smoke test de ambiente backend (Render) antes de aceitar tráfego.
+    Em produção, qualquer falha/alerta crítico aborta o startup para o Render
+    preservar a versão anterior saudável. Em ENV=test, é pulado automaticamente.
+    """
+    run_backend_startup_gate()
+    yield
+
+
 app = FastAPI(
     title="LicitaDoc API",
     version=API_VERSION, # Versão atualizada pós-refatoração
+    lifespan=lifespan,
     description="""
     **API Backend do sistema LicitaDoc.**
     
