@@ -15,9 +15,16 @@ from app.core.database import get_db
 from app.dependencies import require_role
 from app.models.user_model import User, UserRole
 from app.schemas.company_schemas import CompanyCreate, CompanyUpdate, CompanyResponse
+from app.schemas.payment_schemas import (
+    AdminPaymentEventsResponse,
+    AdminPaymentOverviewResponse,
+    AdminSubscriptionUpdateRequest,
+    PaymentStatusResponse,
+)
 from app.repositories.company_repository import CompanyRepository
 from app.repositories.document_repository import DocumentRepository
 from app.services.document_notification_service import DocumentNotificationService
+from app.services.payment_service import PaymentService
 from app.utils.file_helper import save_upload_file
 
 # Constantes de Segurança
@@ -277,4 +284,68 @@ async def dispatch_document_notifications(
         db,
         days_threshold=days,
         dry_run=dry_run
+    )
+
+
+# ==========================================
+# 💳 FINANCEIRO E ASSINATURAS (Visão Admin)
+# ==========================================
+
+@router.get(
+    "/payments/overview",
+    response_model=AdminPaymentOverviewResponse,
+    summary="Resumo Financeiro e de Assinaturas",
+    description="Retorna KPIs consolidados de assinaturas ativas, pendentes, inadimplentes e receita.",
+)
+def get_payments_overview(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_role([UserRole.ADMIN.value])),
+):
+    return PaymentService.get_admin_overview(db)
+
+
+@router.get(
+    "/payments/events",
+    response_model=AdminPaymentEventsResponse,
+    summary="Listar Eventos de Pagamento e Webhooks",
+    description="Retorna o histórico paginado de checkouts, webhooks Stripe e ajustes manuais.",
+)
+def list_payment_events(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+    company_id: Optional[str] = Query(None, description="Filtrar por ID da empresa"),
+    status_filter: Optional[str] = Query(None, alias="status", description="Filtrar por status do evento"),
+    event_type: Optional[str] = Query(None, description="Filtrar por tipo de evento"),
+    provider: Optional[str] = Query(None, description="Filtrar por provedor (stripe, sandbox, manual_admin)"),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_role([UserRole.ADMIN.value])),
+):
+    return PaymentService.list_admin_events(
+        db,
+        skip=skip,
+        limit=limit,
+        company_id=company_id,
+        status_filter=status_filter,
+        event_type=event_type,
+        provider=provider,
+    )
+
+
+@router.patch(
+    "/companies/{company_id}/subscription",
+    response_model=PaymentStatusResponse,
+    summary="Ajustar Assinatura Manualmente (Admin)",
+    description="Permite ativação manual (cortesia/suporte) ou revogação da assinatura com registro auditável.",
+)
+def admin_update_company_subscription(
+    company_id: str,
+    payload: AdminSubscriptionUpdateRequest,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_role([UserRole.ADMIN.value])),
+):
+    return PaymentService.admin_update_subscription(
+        db,
+        company_id=company_id,
+        payload=payload,
+        admin_user=current_admin,
     )

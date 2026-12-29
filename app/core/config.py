@@ -75,16 +75,14 @@ class Settings(BaseSettings):
     WHATSAPP_TIMEOUT_SECONDS: int = 15
     DOCUMENT_EXPIRATION_ALERT_DAYS: int = 15
 
-    # --- 3. Pagamentos Infinite Pay ---
-    INFINITEPAY_API_KEY: Optional[str] = None
-    INFINITEPAY_WEBHOOK_SECRET: Optional[str] = None
-    INFINITEPAY_HANDLE: Optional[str] = None
-    INFINITEPAY_API_URL: str = "https://api.infinitepay.io"
-    INFINITEPAY_WEBHOOK_URL: Optional[str] = None
-    INFINITEPAY_REDIRECT_URL: Optional[str] = None
-    INFINITEPAY_CANCEL_URL: Optional[str] = None
-    INFINITEPAY_ENABLED: bool = False
-    INFINITEPAY_TIMEOUT_SECONDS: int = 15
+    # --- 3. Pagamentos Stripe ---
+    STRIPE_ENABLED: bool = False
+    STRIPE_SECRET_KEY: Optional[str] = None
+    STRIPE_WEBHOOK_SECRET: Optional[str] = None
+    STRIPE_PRICE_PRO_ANNUAL: Optional[str] = None
+    STRIPE_SUCCESS_URL: Optional[str] = None
+    STRIPE_CANCEL_URL: Optional[str] = None
+    STRIPE_TIMEOUT_SECONDS: int = 15
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

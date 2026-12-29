@@ -1,37 +1,38 @@
-import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
 import { PaymentSuccess } from './PaymentSuccess';
 
 describe('PaymentSuccess Component', () => {
     const defaultProps = {
-        legalName: 'Empresa Teste LTDA'
+        legalName: 'Empresa Teste LTDA',
     };
 
     it('should render the success message "Tudo Pronto!"', () => {
         render(<PaymentSuccess {...defaultProps} />);
-        
         expect(screen.getByText('Tudo Pronto!')).toBeInTheDocument();
     });
 
-    it('should display the legal name of the company', () => {
+    it('should display the legal name of the company and activation notice', () => {
         render(<PaymentSuccess {...defaultProps} />);
-        
         expect(screen.getByText(defaultProps.legalName)).toBeInTheDocument();
         expect(screen.getByText(/O pagamento foi confirmado e a conta da empresa/i)).toBeInTheDocument();
+        expect(screen.getByText(/Assinatura anual ativada com sucesso/i)).toBeInTheDocument();
     });
 
-    it('should render the "Acessando seu Dashboard..." message', () => {
-        render(<PaymentSuccess {...defaultProps} />);
-        
-        expect(screen.getByText('Acessando seu Dashboard...')).toBeInTheDocument();
-    });
+    it('should call onGoToDashboard and render receipt link when provided', () => {
+        const onGo = vi.fn();
+        render(
+            <PaymentSuccess
+                {...defaultProps}
+                receiptUrl="https://pay.stripe.com/receipts/test"
+                onGoToDashboard={onGo}
+            />,
+        );
 
-    it('should render a progress bar', () => {
-        const { container } = render(<PaymentSuccess {...defaultProps} />);
-        
-        // The progress bar is a div with animate-pulse and bg-green-500
-        const progressBar = container.querySelector('.bg-green-500');
-        expect(progressBar).toBeInTheDocument();
-        expect(progressBar).toHaveClass('animate-pulse');
+        fireEvent.click(screen.getByRole('button', { name: /Ir para o Dashboard/i }));
+        expect(onGo).toHaveBeenCalledTimes(1);
+
+        const link = screen.getByRole('link', { name: /Ver Comprovante/i });
+        expect(link).toHaveAttribute('href', 'https://pay.stripe.com/receipts/test');
     });
 });

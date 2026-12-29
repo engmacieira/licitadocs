@@ -1,10 +1,9 @@
 """
-Router de Pagamentos e Assinaturas (Infinite Pay).
-Expõe endpoints para criação de checkout, consulta de status e recepção de webhooks.
+Router de Pagamentos e Assinaturas (Stripe).
+Expõe endpoints para consulta de planos, criação de checkout, status e recepção de webhooks.
 """
 
-import json
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, Path, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,7 +12,7 @@ from app.models.user_model import User, UserCompanyRole
 from app.schemas.payment_schemas import (
     CheckoutCreateRequest,
     CheckoutCreateResponse,
-    InfinitePayWebhookPayload,
+    PaymentPlansResponse,
     PaymentStatusResponse,
 )
 from app.services.payment_service import PaymentService
@@ -21,10 +20,23 @@ from app.services.payment_service import PaymentService
 router = APIRouter(prefix="/payments", tags=["Pagamentos e Assinaturas"])
 
 
+@router.get(
+    "/plans",
+    response_model=PaymentPlansResponse,
+    summary="Listar Planos e Valores Oficiais",
+)
+def get_payment_plans():
+    """
+    Retorna a tabela oficial de preços (valor anual e equivalente mensal)
+    e os métodos de pagamento suportados no Stripe Checkout.
+    """
+    return PaymentService.get_plans()
+
+
 @router.post(
     "/checkout",
     response_model=CheckoutCreateResponse,
-    summary="Criar Link de Checkout",
+    summary="Criar Sessão de Checkout Stripe",
 )
 async def create_checkout(
     payload: CheckoutCreateRequest,
@@ -32,8 +44,8 @@ async def create_checkout(
     db: Session = Depends(get_db),
 ):
     """
-    Gera link de checkout para ativação ou renovação da assinatura da empresa.
-    Requer vínculo MASTER na empresa ou perfil ADMIN.
+    Gera sessão de checkout no Stripe (Cartão + PIX) para ativação ou renovação
+    da assinatura anual da empresa. Requer vínculo MASTER na empresa ou perfil ADMIN.
     """
     verify_company_access(
         payload.company_id,
@@ -60,45 +72,31 @@ def get_payment_status(
     db: Session = Depends(get_db),
 ):
     """
-    Retorna o status atual de pagamento e recorrência da empresa.
+    Retorna o status atual de pagamento e vigência da empresa.
     """
     verify_company_access(company_id, current_user, db)
     return PaymentService.get_payment_status(db=db, company_id=company_id)
 
 
 @router.post(
-    "/webhook/infinitepay",
+    "/webhook/stripe",
     status_code=status.HTTP_200_OK,
-    summary="Webhook Infinite Pay",
+    summary="Webhook Stripe",
 )
-async def infinitepay_webhook(
+async def stripe_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
     """
-    Endpoint público para recepção de notificações de pagamento da Infinite Pay.
-    Valida assinatura/segredo e garante processamento idempotente.
+    Endpoint público para recepção de notificações de pagamento do Stripe.
+    Valida assinatura oficial (`Stripe-Signature`) e garante processamento idempotente.
     """
     raw_body = await request.body()
-    headers = dict(request.headers)
+    stripe_signature = request.headers.get("stripe-signature")
 
-    if not PaymentService.verify_webhook_signature(raw_body, headers):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Assinatura de webhook inválida.",
-        )
-
-    try:
-        payload_dict = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Payload JSON inválido.",
-        ) from exc
-
-    validated = InfinitePayWebhookPayload.model_validate(payload_dict)
-    return PaymentService.process_webhook(
+    event = PaymentService.verify_and_parse_webhook(raw_body, stripe_signature)
+    return PaymentService.process_stripe_webhook(
         db=db,
-        payload_dict=validated.model_dump(),
+        event=event,
         raw_body=raw_body,
     )

@@ -7,7 +7,7 @@ script CLI local (`tools/smoke_env.py`).
 Política de bloqueio em produção (Opção A — 2 níveis):
 - Serviços críticos (`settings`, `db`, `supabase`, `resend`):
   bloqueiam o startup/deploy em `FAIL` ou `WARN`.
-- Serviços opcionais (`redis`, `gemini`, `sentry`, `whatsapp`, `infinitepay`):
+- Serviços opcionais (`redis`, `gemini`, `sentry`, `whatsapp`, `stripe`):
   bloqueiam o startup/deploy apenas em erro de configuração/credencial (`blocking=True`,
   ex.: chave 401/400, DSN/URL inválida ou módulo habilitado sem credencial).
   Timeouts ou falhas transitórias de rede geram `WARN` não-bloqueante para
@@ -49,8 +49,8 @@ PLACEHOLDER_PATTERNS = (
     "seu-endpoint.upstash.io",
     "re_sua_api_key",
     "seudominio.com.br",
-    "seu-handle-infinitepay",
-    "sua-api-key-infinitepay",
+    "sk_test_sua_chave_stripe",
+    "whsec_seu_webhook_secret",
     "seu-webhook-secret",
     "phc_sua_chave",
     "yourserver.io",
@@ -861,64 +861,36 @@ def check_whatsapp(timeout: float) -> CheckResult:
         )
 
 
-def check_infinitepay(timeout: float) -> CheckResult:
-    """Verifica configuração e alcançabilidade da InfinitePay quando INFINITEPAY_ENABLED=true."""
+def check_stripe(timeout: float) -> CheckResult:
+    """Verifica configuração e alcançabilidade da API Stripe quando STRIPE_ENABLED=true."""
     start = time.perf_counter()
-    enabled = _is_truthy(_env("INFINITEPAY_ENABLED"))
-    api_url = (_env("INFINITEPAY_API_URL") or "https://api.infinitepay.io").rstrip("/")
-    handle = _env("INFINITEPAY_HANDLE")
-    webhook_secret = _env("INFINITEPAY_WEBHOOK_SECRET")
+    enabled = _is_truthy(_env("STRIPE_ENABLED"))
+    secret_key = _env("STRIPE_SECRET_KEY")
+    webhook_secret = _env("STRIPE_WEBHOOK_SECRET")
     env_vars: dict[str, VarStatus] = {
-        "INFINITEPAY_ENABLED": "SET" if _env("INFINITEPAY_ENABLED") else "DEFAULT",
-        "INFINITEPAY_HANDLE": _presence_status("INFINITEPAY_HANDLE"),
-        "INFINITEPAY_API_KEY": _presence_status("INFINITEPAY_API_KEY"),
-        "INFINITEPAY_WEBHOOK_SECRET": _presence_status("INFINITEPAY_WEBHOOK_SECRET"),
-        "INFINITEPAY_API_URL": _presence_status("INFINITEPAY_API_URL", has_default=True),
-        "INFINITEPAY_WEBHOOK_URL": _presence_status("INFINITEPAY_WEBHOOK_URL"),
-        "INFINITEPAY_REDIRECT_URL": _presence_status("INFINITEPAY_REDIRECT_URL"),
+        "STRIPE_ENABLED": "SET" if _env("STRIPE_ENABLED") else "DEFAULT",
+        "STRIPE_SECRET_KEY": _presence_status("STRIPE_SECRET_KEY"),
+        "STRIPE_WEBHOOK_SECRET": _presence_status("STRIPE_WEBHOOK_SECRET"),
+        "STRIPE_SUCCESS_URL": _presence_status("STRIPE_SUCCESS_URL"),
+        "STRIPE_CANCEL_URL": _presence_status("STRIPE_CANCEL_URL"),
     }
 
     if not enabled:
         return CheckResult(
-            service="infinitepay",
+            service="stripe",
             scope="backend",
             status="SKIP",
-            summary="INFINITEPAY_ENABLED=false (checkout real desativado)",
+            summary="STRIPE_ENABLED=false (checkout real desativado)",
             env_vars=env_vars,
         )
 
-    if not handle:
-        env_vars["INFINITEPAY_HANDLE"] = "FAIL"
+    if not secret_key or not secret_key.startswith(("sk_test_", "sk_live_", "rk_test_", "rk_live_")):
+        env_vars["STRIPE_SECRET_KEY"] = "FAIL"
         return CheckResult(
-            service="infinitepay",
+            service="stripe",
             scope="backend",
             status="FAIL",
-            summary="INFINITEPAY_ENABLED=true, mas INFINITEPAY_HANDLE está ausente",
-            env_vars=env_vars,
-            blocking=True,
-        )
-
-    parsed = urlparse(api_url)
-    try:
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    except ValueError:
-        env_vars["INFINITEPAY_API_URL"] = "FAIL"
-        return CheckResult(
-            service="infinitepay",
-            scope="backend",
-            status="FAIL",
-            summary="INFINITEPAY_API_URL com porta inválida",
-            env_vars=env_vars,
-            blocking=True,
-        )
-
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        env_vars["INFINITEPAY_API_URL"] = "FAIL"
-        return CheckResult(
-            service="infinitepay",
-            scope="backend",
-            status="FAIL",
-            summary="INFINITEPAY_API_URL em formato inválido",
+            summary="STRIPE_ENABLED=true, mas STRIPE_SECRET_KEY está ausente ou em formato inválido",
             env_vars=env_vars,
             blocking=True,
         )
@@ -926,31 +898,29 @@ def check_infinitepay(timeout: float) -> CheckResult:
     details: list[str] = []
     missing_prod_secret = _env("ENV").lower() == "production" and not webhook_secret
     if missing_prod_secret:
-        env_vars["INFINITEPAY_WEBHOOK_SECRET"] = "FAIL"
-        details.append("INFINITEPAY_WEBHOOK_SECRET ausente em produção (webhooks serão rejeitados).")
+        env_vars["STRIPE_WEBHOOK_SECRET"] = "FAIL"
+        details.append("STRIPE_WEBHOOK_SECRET ausente em produção (webhooks serão rejeitados).")
 
     try:
-        with socket.create_connection((parsed.hostname, port), timeout=timeout):
+        with socket.create_connection(("api.stripe.com", 443), timeout=timeout):
             pass
-        env_vars["INFINITEPAY_HANDLE"] = "OK"
-        env_vars["INFINITEPAY_API_URL"] = "OK"
+        env_vars["STRIPE_SECRET_KEY"] = "OK"
         return CheckResult(
-            service="infinitepay",
+            service="stripe",
             scope="backend",
             status="FAIL" if missing_prod_secret else "OK",
-            summary=f"InfinitePay configurado e host alcançável ({parsed.hostname}:{port})",
+            summary="Stripe configurado e host alcançável (api.stripe.com:443)",
             latency_ms=int((time.perf_counter() - start) * 1000),
             env_vars=env_vars,
             details=details,
             blocking=missing_prod_secret,
         )
     except Exception as exc:
-        env_vars["INFINITEPAY_API_URL"] = "WARN"
         return CheckResult(
-            service="infinitepay",
+            service="stripe",
             scope="backend",
             status="WARN",
-            summary=f"Host InfinitePay temporariamente inacessível ({parsed.hostname}): {type(exc).__name__}",
+            summary=f"Host Stripe temporariamente inacessível (api.stripe.com): {type(exc).__name__}",
             latency_ms=int((time.perf_counter() - start) * 1000),
             env_vars=env_vars,
             details=[str(exc).splitlines()[0][:200]],
@@ -1084,7 +1054,7 @@ BACKEND_CHECKS: dict[str, Callable[[float], CheckResult]] = {
     "resend": check_resend,
     "sentry": check_sentry,
     "whatsapp": check_whatsapp,
-    "infinitepay": check_infinitepay,
+    "stripe": check_stripe,
 }
 
 FRONTEND_CHECKS: dict[str, Callable[[float], CheckResult]] = {

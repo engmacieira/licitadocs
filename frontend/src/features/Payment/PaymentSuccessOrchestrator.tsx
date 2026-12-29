@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, AlertCircle, RefreshCw, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,10 +10,13 @@ import { PaymentSuccess } from './components/PaymentSuccess';
 
 type VerificationState = 'loading' | 'confirmed' | 'pending' | 'error';
 
+const POLL_INTERVAL_MS = 2500;
+const MAX_POLL_ATTEMPTS = 12; // ~30 segundos
+
 /**
- * Orquestrador da página de retorno do checkout (/payment/success).
- * Lê os parâmetros de retorno da Infinite Pay e consulta a API para
- * confirmar se o pagamento e a assinatura foram ativados.
+ * Orquestrador da página de retorno do Stripe Checkout (/payment/success).
+ * Lê session_id/order_nsu e realiza polling automático curto na API até
+ * o webhook Stripe confirmar a ativação da assinatura.
  */
 export function PaymentSuccessOrchestrator() {
     const navigate = useNavigate();
@@ -23,40 +26,48 @@ export function PaymentSuccessOrchestrator() {
     const companyId = currentCompany?.id;
     const legalName = currentCompany?.razao_social || 'Sua Empresa';
 
+    const sessionId = searchParams.get('session_id');
     const orderNsu = searchParams.get('order_nsu');
-    const transactionNsu = searchParams.get('transaction_nsu');
-    const slug = searchParams.get('slug');
-    const receiptUrl = searchParams.get('receipt_url');
-    const queryStatus = searchParams.get('status');
+    const queryReceiptUrl = searchParams.get('receipt_url');
     const mode = searchParams.get('mode');
 
     const [verificationState, setVerificationState] = useState<VerificationState>('loading');
+    const [receiptUrl, setReceiptUrl] = useState<string | null>(queryReceiptUrl);
+    const [isPolling, setIsPolling] = useState(false);
+    const pollAttemptsRef = useRef(0);
 
-    const verifyPaymentStatus = useCallback(async () => {
+    const checkStatusOnce = useCallback(async (): Promise<VerificationState> => {
         if (!companyId) {
             setVerificationState('error');
-            return;
+            return 'error';
         }
-
-        setVerificationState('loading');
 
         try {
             const response = await paymentService.getStatus(companyId);
+            if (response.latest_receipt_url) {
+                setReceiptUrl(response.latest_receipt_url);
+            }
             if (response.is_payment_active) {
                 setVerificationState('confirmed');
                 await reloadContext().catch(() => undefined);
-                return;
+                return 'confirmed';
             }
-
             setVerificationState('pending');
+            return 'pending';
         } catch (error) {
             console.error(error);
             setVerificationState('error');
             toast.error('Erro ao verificar pagamento', {
                 description: 'Não foi possível consultar o status da sua assinatura.',
             });
+            return 'error';
         }
     }, [companyId, reloadContext]);
+
+    const handleManualVerify = useCallback(async () => {
+        setVerificationState('loading');
+        await checkStatusOnce();
+    }, [checkStatusOnce]);
 
     useEffect(() => {
         if (authLoading || !companyId) {
@@ -64,29 +75,32 @@ export function PaymentSuccessOrchestrator() {
         }
 
         let cancelled = false;
-        paymentService.getStatus(companyId)
-            .then(async (response) => {
-                if (cancelled) return;
-                if (response.is_payment_active) {
-                    setVerificationState('confirmed');
-                    await reloadContext().catch(() => undefined);
-                    return;
-                }
-                setVerificationState('pending');
-            })
-            .catch((error) => {
-                if (cancelled) return;
-                console.error(error);
-                setVerificationState('error');
-                toast.error('Erro ao verificar pagamento', {
-                    description: 'Não foi possível consultar o status da sua assinatura.',
-                });
-            });
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        pollAttemptsRef.current = 0;
+
+        const poll = async () => {
+            if (cancelled) return;
+            const state = await checkStatusOnce();
+            if (cancelled) return;
+
+            if (state === 'pending' && mode !== 'sandbox' && pollAttemptsRef.current < MAX_POLL_ATTEMPTS) {
+                pollAttemptsRef.current += 1;
+                setIsPolling(true);
+                timerId = setTimeout(poll, POLL_INTERVAL_MS);
+            } else {
+                setIsPolling(false);
+            }
+        };
+
+        poll();
 
         return () => {
             cancelled = true;
+            if (timerId) {
+                clearTimeout(timerId);
+            }
         };
-    }, [authLoading, companyId, reloadContext]);
+    }, [authLoading, companyId, mode, checkStatusOnce]);
 
     const effectiveVerificationState: VerificationState = !authLoading && !companyId ? 'error' : verificationState;
 
@@ -103,9 +117,9 @@ export function PaymentSuccessOrchestrator() {
                     <p className="text-sm text-slate-600">
                         Estamos confirmando a ativação da sua assinatura junto ao servidor.
                     </p>
-                    {orderNsu && (
-                        <p className="mt-4 text-xs text-slate-400 font-mono">
-                            Pedido: {orderNsu}
+                    {(sessionId || orderNsu) && (
+                        <p className="mt-4 text-xs text-slate-400 font-mono truncate">
+                            Referência: {sessionId || orderNsu}
                         </p>
                     )}
                 </div>
@@ -133,20 +147,26 @@ export function PaymentSuccessOrchestrator() {
                     <h2 className="text-2xl font-bold text-slate-900 mb-2">
                         Pagamento em processamento
                     </h2>
-                    <p className="text-slate-600 text-sm mb-6">
-                        Recebemos seu retorno, mas a confirmação do pagamento ainda está sendo processada. Clique abaixo para verificar novamente em alguns segundos.
+                    <p className="text-slate-600 text-sm mb-4">
+                        Recebemos seu retorno do Stripe, mas a confirmação do pagamento (especialmente via PIX) ainda está sendo processada.
                     </p>
+                    {isPolling && (
+                        <p className="text-xs text-amber-700 font-medium mb-4 flex items-center justify-center gap-1.5">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Verificando confirmação automaticamente...
+                        </p>
+                    )}
 
-                    {(orderNsu || transactionNsu || slug || queryStatus || mode) && (
+                    {(sessionId || orderNsu || mode) && (
                         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-6 text-left text-xs text-slate-500 space-y-1">
+                            {sessionId && <p className="truncate"><span className="font-semibold">Sessão Stripe:</span> {sessionId}</p>}
                             {orderNsu && <p><span className="font-semibold">Pedido:</span> {orderNsu}</p>}
-                            {transactionNsu && <p><span className="font-semibold">Transação:</span> {transactionNsu}</p>}
                             {mode && <p><span className="font-semibold">Modo:</span> {mode}</p>}
                         </div>
                     )}
 
                     <div className="space-y-3">
-                        <Button onClick={verifyPaymentStatus} className="w-full" size="lg">
+                        <Button onClick={handleManualVerify} className="w-full" size="lg">
                             <RefreshCw className="mr-2 h-4 w-4" />
                             Verificar novamente
                         </Button>
@@ -178,7 +198,7 @@ export function PaymentSuccessOrchestrator() {
                 </p>
 
                 <div className="space-y-3">
-                    <Button onClick={verifyPaymentStatus} className="w-full" size="lg">
+                    <Button onClick={handleManualVerify} className="w-full" size="lg">
                         <RefreshCw className="mr-2 h-4 w-4" />
                         Tentar novamente
                     </Button>

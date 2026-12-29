@@ -1,6 +1,6 @@
 ---
 name: pncp-crm-payments
-description: Diretrizes para prospecção de leads via PNCP (CRM administrativo com controle anti-SPAM) e fluxo de assinaturas/pagamentos via Infinite Pay (checkout, webhook idempotente e sandbox).
+description: Diretrizes para prospecção de leads via PNCP (CRM administrativo com controle anti-SPAM) e fluxo de assinaturas/pagamentos via Stripe (checkout Cartão + PIX, webhook idempotente, sandbox e painel financeiro Admin).
 ---
 
 # PNCP CRM de Leads & Pagamentos (Infinite Pay)
@@ -24,18 +24,18 @@ description: Diretrizes para prospecção de leads via PNCP (CRM administrativo 
   - [ContactLeadModal.tsx](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/pages/Admin/Leads/ContactLeadModal.tsx)
   - [leadFormatters.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/pages/Admin/Leads/leadFormatters.ts) e `index.test.tsx`
 
-### Parte B: Pagamentos & Infinite Pay
-- **Model:** [payment_model.py](file:///e:/Projetos%20VSCODE/licitadocs/app/models/payment_model.py) (`PaymentEvent`, tabela `payment_events`)
-- **Schemas:** [payment_schemas.py](file:///e:/Projetos%20VSCODE/licitadocs/app/schemas/payment_schemas.py) (`CheckoutCreateRequest`, `CheckoutCreateResponse`, `PaymentStatusResponse`, `InfinitePayWebhookPayload`)
-- **Repository:** [payment_repository.py](file:///e:/Projetos%20VSCODE/licitadocs/app/repositories/payment_repository.py) (`PaymentRepository`)
-- **Service:** [payment_service.py](file:///e:/Projetos%20VSCODE/licitadocs/app/services/payment_service.py) (`PaymentService`)
-- **Router:** [payment_router.py](file:///e:/Projetos%20VSCODE/licitadocs/app/routers/payment_router.py) (`/payments`)
-- **Env:** [.env.example](file:///e:/Projetos%20VSCODE/licitadocs/.env.example) (`INFINITEPAY_*`)
-- **Frontend Service & Types:** [paymentService.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/services/paymentService.ts), [payment.ts](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/types/payment.ts)
-- **Frontend Feature:**
-  - [PaymentOrchestrator.tsx](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/features/Payment/PaymentOrchestrator.tsx) e `PaymentOrchestrator.spec.tsx`
-  - [PaymentSuccessOrchestrator.tsx](file:///e:/Projetos%20VSCODE/licitadocs/frontend/src/features/Payment/PaymentSuccessOrchestrator.tsx)
-  - `components/`: `InfinitePayCheckoutForm.tsx`, `OrderSummary.tsx`, `PaymentSuccess.tsx`
+### Parte B: Pagamentos & Stripe
+- **Pricing (Fonte Única da Verdade):** `app/core/pricing.py` (`PLAN_PRICING` com `annual_price_brl` e `monthly_price_brl`)
+- **Model:** `app/models/payment_model.py` (`PaymentEvent`, tabela `payment_events`)
+- **Schemas:** `app/schemas/payment_schemas.py` (`PaymentPlansResponse`, `CheckoutCreateRequest`, `CheckoutCreateResponse`, `PaymentStatusResponse`, `AdminPaymentOverviewResponse`, `AdminPaymentEventsResponse`, `AdminSubscriptionUpdateRequest`)
+- **Repository:** `app/repositories/payment_repository.py` (`PaymentRepository`)
+- **Service:** `app/services/payment_service.py` (`PaymentService`)
+- **Router:** `app/routers/payment_router.py` (`/payments`) e `app/routers/admin_router.py` (`/admin/payments/*`, `/admin/companies/{id}/subscription`)
+- **Env:** `.env.example` (`STRIPE_*`)
+- **Frontend Service & Types:** `frontend/src/services/paymentService.ts`, `frontend/src/types/payment.ts`
+- **Frontend Feature (Cliente & Admin):**
+  - `frontend/src/features/Payment/PaymentOrchestrator.tsx`, `PaymentSuccessOrchestrator.tsx`, `components/StripeCheckoutForm.tsx`, `components/OrderSummary.tsx`, `components/PaymentSuccess.tsx`
+  - `frontend/src/features/AdminPayments/AdminPaymentsOrchestrator.tsx` (`/admin/payments`) e `frontend/src/features/CompanyDetails/components/CompanySubscriptionCard.tsx`
 
 ## Arquitetura, Regras e Padrões Ativos
 

@@ -1,21 +1,22 @@
-import hashlib
-import hmac
 import json
+import time
 from datetime import timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
+import stripe
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.core.pricing import PLAN_PRICING
 from app.models.payment_model import PaymentEvent
 from app.services.payment_service import PaymentService
 
 
 @pytest.mark.asyncio
-async def test_create_checkout_sandbox(db_session, test_company):
-    with patch.object(settings, "INFINITEPAY_ENABLED", False), \
-         patch.object(settings, "INFINITEPAY_HANDLE", None), \
+async def test_create_checkout_sandbox_mode(db_session, test_company):
+    with patch.object(settings, "STRIPE_ENABLED", False), \
+         patch.object(settings, "STRIPE_SECRET_KEY", None), \
          patch.object(settings, "ENV", "development"), \
          patch.object(settings, "FRONTEND_URL", "http://localhost:5173"):
         result = await PaymentService.create_checkout(
@@ -27,8 +28,15 @@ async def test_create_checkout_sandbox(db_session, test_company):
 
     assert result.mode == "sandbox"
     assert result.status == "pending"
-    assert result.order_nsu.startswith(f"licita-{test_company.id[:8]}-")
+    assert result.session_id.startswith("cs_sandbox_")
+    assert result.amount_cents == PLAN_PRICING["PRO"].annual_price_cents
     assert f"order_nsu={result.order_nsu}" in result.checkout_url
+    assert "mode=sandbox" in result.checkout_url
+
+    db_session.refresh(test_company)
+    assert test_company.subscription_plan == "PRO"
+    assert test_company.subscription_billing_cycle == "annual"
+    assert test_company.subscription_external_id == result.session_id
 
     event = (
         db_session.query(PaymentEvent)
@@ -36,38 +44,39 @@ async def test_create_checkout_sandbox(db_session, test_company):
         .first()
     )
     assert event is not None
+    assert event.provider == "sandbox"
     assert event.event_type == "checkout_created"
-    assert event.idempotency_key == f"checkout:{result.order_nsu}"
+    assert event.status == "pending"
+    assert event.amount_cents == PLAN_PRICING["PRO"].annual_price_cents
 
 
 @pytest.mark.asyncio
-async def test_create_checkout_production_without_config_raises_503(db_session, test_company):
-    with patch.object(settings, "INFINITEPAY_ENABLED", False), \
-         patch.object(settings, "INFINITEPAY_HANDLE", None), \
+async def test_create_checkout_production_without_stripe_returns_503(db_session, test_company):
+    with patch.object(settings, "STRIPE_ENABLED", False), \
+         patch.object(settings, "STRIPE_SECRET_KEY", None), \
          patch.object(settings, "ENV", "production"):
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(HTTPException) as exc:
             await PaymentService.create_checkout(
                 db=db_session,
                 company_id=test_company.id,
             )
-    assert exc_info.value.status_code == 503
+    assert exc.value.status_code == 503
 
 
 @pytest.mark.asyncio
-async def test_create_checkout_infinitepay_http_mock(db_session, test_company):
-    mock_response = MagicMock()
-    mock_response.json.return_value = {"url": "https://checkout.infinitepay.io/pay/abc123"}
-    mock_response.raise_for_status = MagicMock()
-
-    mock_client = AsyncMock()
-    mock_client.__aenter__.return_value = mock_client
-    mock_client.post.return_value = mock_response
-
-    with patch.object(settings, "INFINITEPAY_ENABLED", True), \
-         patch.object(settings, "INFINITEPAY_HANDLE", "licitadocs-handle"), \
-         patch.object(settings, "INFINITEPAY_API_KEY", "test-api-key"), \
-         patch.object(settings, "INFINITEPAY_API_URL", "https://api.infinitepay.io"), \
-         patch("app.services.payment_service.httpx.AsyncClient", return_value=mock_client):
+async def test_create_checkout_stripe_mock(db_session, test_company):
+    with patch.object(settings, "STRIPE_ENABLED", True), \
+         patch.object(settings, "STRIPE_SECRET_KEY", "sk_test_123456"), \
+         patch.object(settings, "STRIPE_PRICE_PRO_ANNUAL", None), \
+         patch.object(settings, "FRONTEND_URL", "https://app.licitadocs.com.br"), \
+         patch("stripe.Customer.create", return_value={"id": "cus_test_001"}) as mock_cust, \
+         patch(
+             "stripe.checkout.Session.create",
+             return_value={
+                 "id": "cs_test_abc123",
+                 "url": "https://checkout.stripe.com/c/pay/cs_test_abc123",
+             },
+         ) as mock_session:
         result = await PaymentService.create_checkout(
             db=db_session,
             company_id=test_company.id,
@@ -75,136 +84,131 @@ async def test_create_checkout_infinitepay_http_mock(db_session, test_company):
             billing_cycle="annual",
         )
 
-    assert result.mode == "infinitepay"
-    assert result.checkout_url == "https://checkout.infinitepay.io/pay/abc123"
-    mock_client.post.assert_awaited_once()
+    assert result.mode == "stripe"
+    assert result.session_id == "cs_test_abc123"
+    assert result.checkout_url == "https://checkout.stripe.com/c/pay/cs_test_abc123"
+    mock_cust.assert_called_once()
+    mock_session.assert_called_once()
+    call_kwargs = mock_session.call_args.kwargs
+    assert call_kwargs["mode"] == "payment"
+    assert "payment_method_types" not in call_kwargs
+    assert call_kwargs["customer"] == "cus_test_001"
+
+    db_session.refresh(test_company)
+    assert test_company.stripe_customer_id == "cus_test_001"
 
 
-def test_verify_webhook_signature_variants():
-    raw_body = b'{"order_nsu":"licita-123","status":"paid"}'
-    secret = "super-secret-webhook"
+def test_verify_and_parse_stripe_webhook_signature():
+    secret = "whsec_test_secret_123"
+    payload = json.dumps({"id": "evt_1", "type": "checkout.session.completed"}).encode("utf-8")
+    timestamp = int(time.time())
+    signed_payload = f"{timestamp}.{payload.decode('utf-8')}"
+    signature = stripe.WebhookSignature._compute_signature(signed_payload, secret)
+    header = f"t={timestamp},v1={signature}"
 
-    expected_hex = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    with patch.object(settings, "STRIPE_WEBHOOK_SECRET", secret):
+        parsed = PaymentService.verify_and_parse_webhook(payload, header)
+        assert parsed["id"] == "evt_1"
 
-    with patch.object(settings, "INFINITEPAY_WEBHOOK_SECRET", secret):
-        assert PaymentService.verify_webhook_signature(raw_body, {"X-InfinitePay-Signature": expected_hex}) is True
-        assert PaymentService.verify_webhook_signature(raw_body, {"X-InfinitePay-Signature": f"sha256={expected_hex}"}) is True
-        assert PaymentService.verify_webhook_signature(raw_body, {"X-Webhook-Secret": secret}) is True
-        assert PaymentService.verify_webhook_signature(raw_body, {"Authorization": f"Bearer {secret}"}) is True
-        assert PaymentService.verify_webhook_signature(raw_body, {"X-InfinitePay-Signature": "invalid"}) is False
-        assert PaymentService.verify_webhook_signature(raw_body, {}) is False
+        with pytest.raises(HTTPException) as exc:
+            PaymentService.verify_and_parse_webhook(payload, "t=123,v1=invalid")
+        assert exc.value.status_code == 401
 
-    with patch.object(settings, "INFINITEPAY_WEBHOOK_SECRET", None):
-        with patch.object(settings, "ENV", "development"):
-            assert PaymentService.verify_webhook_signature(raw_body, {}) is True
-        with patch.object(settings, "ENV", "production"):
-            assert PaymentService.verify_webhook_signature(raw_body, {}) is False
+        with pytest.raises(HTTPException) as exc_missing:
+            PaymentService.verify_and_parse_webhook(payload, None)
+        assert exc_missing.value.status_code == 401
+
+    with patch.object(settings, "STRIPE_WEBHOOK_SECRET", None), \
+         patch.object(settings, "ENV", "production"):
+        with pytest.raises(HTTPException) as exc_prod:
+            PaymentService.verify_and_parse_webhook(payload, None)
+        assert exc_prod.value.status_code == 401
 
 
-@pytest.mark.asyncio
-async def test_webhook_activation_renewal_deactivation_and_idempotency(db_session, test_company):
-    with patch.object(settings, "INFINITEPAY_ENABLED", False), \
-         patch.object(settings, "ENV", "development"):
-        checkout = await PaymentService.create_checkout(
-            db=db_session,
-            company_id=test_company.id,
-            plan="PRO",
-            billing_cycle="annual",
-        )
-
-    # 1. Activation
-    paid_payload = {
-        "id": "evt-001",
-        "order_nsu": checkout.order_nsu,
-        "transaction_nsu": "tx-001",
-        "status": "paid",
-        "paid_amount": 199000,
+def test_process_stripe_webhook_activation_idempotency_and_refund(db_session, test_company):
+    paid_event = {
+        "id": "evt_paid_001",
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "id": "cs_test_001",
+                "object": "checkout.session",
+                "payment_status": "paid",
+                "customer": "cus_001",
+                "client_reference_id": test_company.id,
+                "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+                "metadata": {
+                    "company_id": test_company.id,
+                    "plan": "PRO",
+                    "billing_cycle": "annual",
+                },
+            }
+        },
     }
-    res1 = PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=paid_payload,
-        raw_body=json.dumps(paid_payload).encode("utf-8"),
-    )
+    raw_paid = json.dumps(paid_event).encode("utf-8")
+
+    res1 = PaymentService.process_stripe_webhook(db_session, paid_event, raw_paid)
     assert res1["status"] == "processed"
     assert res1["idempotent"] is False
+    assert res1["is_payment_active"] is True
 
     db_session.refresh(test_company)
     assert test_company.is_payment_active is True
     assert test_company.subscription_status == "active"
+    assert test_company.stripe_customer_id == "cus_001"
     assert test_company.last_payment_at is not None
     first_period_end = test_company.subscription_current_period_end
     assert first_period_end is not None
 
-    # 2. Idempotency (same event again)
-    res_dup = PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=paid_payload,
-        raw_body=json.dumps(paid_payload).encode("utf-8"),
-    )
-    assert res_dup == {"status": "already_processed", "idempotent": True}
+    # Idempotência: mesmo evt_id não deve duplicar nem estender período
+    res2 = PaymentService.process_stripe_webhook(db_session, paid_event, raw_paid)
+    assert res2 == {"status": "already_processed", "idempotent": True}
     db_session.refresh(test_company)
     assert test_company.subscription_current_period_end == first_period_end
-    assert db_session.query(PaymentEvent).filter(PaymentEvent.idempotency_key == "webhook:evt-001").count() == 1
-
-    # 3. Renewal extends period end
-    renew_payload = {
-        "id": "evt-002",
-        "order_nsu": checkout.order_nsu,
-        "transaction_nsu": "tx-002",
-        "event_type": "subscription.renewed",
-        "status": "approved",
-        "paid_amount": 199000,
-    }
-    PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=renew_payload,
-        raw_body=json.dumps(renew_payload).encode("utf-8"),
+    assert (
+        db_session.query(PaymentEvent)
+        .filter(PaymentEvent.idempotency_key == "stripe:evt_paid_001")
+        .count()
+        == 1
     )
+
+    # PIX assíncrono (extensão de +365 dias)
+    pix_event = {
+        "id": "evt_pix_002",
+        "type": "checkout.session.async_payment_succeeded",
+        "data": {
+            "object": {
+                "id": "cs_test_002",
+                "object": "checkout.session",
+                "customer": "cus_001",
+                "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+                "metadata": {"plan": "PRO", "billing_cycle": "annual"},
+            }
+        },
+    }
+    res_pix = PaymentService.process_stripe_webhook(db_session, pix_event, b"{}")
+    assert res_pix["status"] == "processed"
     db_session.refresh(test_company)
-    assert test_company.is_payment_active is True
     assert test_company.subscription_current_period_end > first_period_end + timedelta(days=300)
 
-    # 4. Pending event does not deactivate or activate
-    pending_payload = {
-        "id": "evt-003",
-        "order_nsu": checkout.order_nsu,
-        "status": "pending",
+    # Reembolso desativa assinatura
+    refund_event = {
+        "id": "evt_refund_003",
+        "type": "charge.refunded",
+        "data": {
+            "object": {
+                "id": "ch_001",
+                "object": "charge",
+                "customer": "cus_001",
+                "amount": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+            }
+        },
     }
-    PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=pending_payload,
-        raw_body=json.dumps(pending_payload).encode("utf-8"),
-    )
-    db_session.refresh(test_company)
-    assert test_company.is_payment_active is True
-
-    # 5. Cancellation / Past due deactivates
-    cancel_payload = {
-        "id": "evt-004",
-        "order_nsu": checkout.order_nsu,
-        "event_type": "subscription.canceled",
-        "status": "canceled",
-    }
-    PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=cancel_payload,
-        raw_body=json.dumps(cancel_payload).encode("utf-8"),
-    )
+    res_refund = PaymentService.process_stripe_webhook(db_session, refund_event, b"{}")
+    assert res_refund["is_payment_active"] is False
     db_session.refresh(test_company)
     assert test_company.is_payment_active is False
-    assert test_company.subscription_status == "canceled"
-
-    # 6. Past due
-    past_due_payload = {
-        "id": "evt-005",
-        "order_nsu": checkout.order_nsu,
-        "status": "past_due",
-    }
-    PaymentService.process_webhook(
-        db=db_session,
-        payload_dict=past_due_payload,
-        raw_body=json.dumps(past_due_payload).encode("utf-8"),
-    )
-    db_session.refresh(test_company)
-    assert test_company.is_payment_active is False
-    assert test_company.subscription_status == "past_due"
+    assert test_company.subscription_status == "refunded"

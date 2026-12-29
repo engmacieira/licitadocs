@@ -11,6 +11,12 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 ## [Unreleased]
 
 ### Adicionado
+* **Migração de Pagamentos para Stripe & Painel Financeiro Administrativo (ADR 0003):**
+  * Configuração centralizada de preços em `app/core/pricing.py` (`annual_price_brl` e `monthly_price_brl`) exposta via `GET /payments/plans` como fonte única da verdade.
+  * Checkout Stripe (`POST /payments/checkout`) em `mode="payment"` com suporte a **Cartão de Crédito e PIX** para assinatura anual (365 dias), webhook oficial `POST /payments/webhook/stripe` com validação `Stripe-Signature` e idempotência em `payment_events`, além de migration Alembic `e7a1c3f9b2d4`.
+  * Hardening: bloqueio de `PATCH /companies/{company_id}/onboarding-step?step=payment` para usuários não-`ADMIN`.
+  * Frontend do cliente: `OrderSummary.tsx` exibindo valores reais (sem desconto falso de `R$ 0,00`), `StripeCheckoutForm.tsx`, polling automático em `/payment/success` e remoção do legado `MockPaymentForm.tsx`.
+  * Painel Financeiro Admin: nova página `/admin/payments` (*Financeiro & Assinaturas*) com KPIs e histórico de eventos/webhooks, coluna dedicada de *Assinatura* em `CompaniesTable.tsx`, atalho no `AdminDashboard` e card `CompanySubscriptionCard.tsx` com ajuste manual auditado em `CompanyDetails`.
 * **Auditoria de Variáveis de Ambiente e Gates de Deploy (`tools/smoke_env.py`, `app/core/startup_checks.py`, `frontend/tools/smoke-env.mjs`):**
   * Smoke test CLI (`tools/smoke_env.py`) com saída detalhada por variável, suporte a `--scope all|backend|frontend`, `--deploy-gate`, `--strict` e `--json`, reutilizando o módulo compartilhado `app/core/startup_checks.py`.
   * Gate automático de startup no **Render** via `lifespan` em `app/main.py` (ativo em `ENV=production`, pulado em `ENV=test`) aplicando política em 2 níveis (bloqueia em `FAIL`/`WARN` nos críticos `settings`, `db`, `supabase`, `resend` e em credenciais inválidas nos opcionais, tolerando timeouts transitórios de rede em `redis`/`gemini`/`sentry`).

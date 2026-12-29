@@ -6,10 +6,6 @@ import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Company } from '../../../types';
 
-/**
- * Propriedades do componente CompaniesTable.
- * @interface CompaniesTableProps
- */
 interface CompaniesTableProps {
     /** Lista de empresas já filtradas pelo Orquestrador. */
     companies: Array<Pick<Company, 'id' | 'cnpj'> & Partial<Company>>;
@@ -19,8 +15,8 @@ interface CompaniesTableProps {
 
 /**
  * Componente visual responsável por renderizar a tabela com a carteira de clientes.
- * Exibe o progresso do onboarding (steps) e os badges de status de cada empresa,
- * fornecendo também a ação para gerir a empresa selecionada.
+ * Exibe o progresso do onboarding (steps), o badge dedicado de assinatura/pagamento
+ * e os badges de status final de cada empresa.
  */
 export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     const navigate = useNavigate();
@@ -28,7 +24,6 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     const [prevCompaniesLength, setPrevCompaniesLength] = useState(companies.length);
     const ITEMS_PER_PAGE = 20;
 
-    // Reset pagination when companies list changes (e.g., after filter)
     if (prevCompaniesLength !== companies.length) {
         setPrevCompaniesLength(companies.length);
         setCurrentPage(1);
@@ -38,12 +33,37 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     const paginatedCompanies = companies.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
-    /**
-     * Função auxiliar que determina a cor e o ícone do badge de status 
-     * baseando-se no progresso do cliente no sistema.
-     */
+    const renderSubscriptionBadge = (company: Partial<Company>) => {
+        const status = (company.subscription_status || (company.is_payment_active ? 'active' : 'pending')).toLowerCase();
+        if (company.is_payment_active || status === 'active') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    Ativa
+                </span>
+            );
+        }
+        if (status === 'past_due') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200">
+                    Inadimplente
+                </span>
+            );
+        }
+        if (status === 'canceled' || status === 'refunded') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    {status === 'canceled' ? 'Cancelada' : 'Reembolsada'}
+                </span>
+            );
+        }
+        return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">
+                Pendente
+            </span>
+        );
+    };
+
     const renderStatusBadge = (company: Partial<Company>) => {
-        // ... (existing logic)
         if (!company.is_admin_verified) {
             return (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">
@@ -85,6 +105,7 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
                                     <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Empresa</th>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">CNPJ</th>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Etapas</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Assinatura</th>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status Final</th>
                                     <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">Ações</th>
                                 </tr>
@@ -114,6 +135,9 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
+                                            {renderSubscriptionBadge(company)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
                                             {renderStatusBadge(company)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
@@ -132,7 +156,6 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
                         </table>
                     </div>
 
-                    {/* Paginação */}
                     {totalPages > 1 && (
                         <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between mt-auto">
                             <div className="text-sm text-slate-500">
@@ -166,11 +189,7 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     );
 }
 
-/**
- * Subcomponente auxiliar interno para renderizar as "bolinhas" indicadoras de progresso 
- * do Onboarding da empresa.
- */
-function StepDot({ done, title }: { done: boolean, title: string }) {
+function StepDot({ done, title }: { done: boolean; title: string }) {
     return (
         <div
             className={`w-3 h-3 rounded-full ${done ? 'bg-green-500' : 'bg-slate-200'}`}
