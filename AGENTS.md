@@ -14,11 +14,11 @@ Este projeto utiliza o **Graphify** para mapear dependências entre código, rot
 2.  **Fallback em Clones Limpos:** A pasta `graphify-out/` é ignorada pelo Git. Caso ela não exista no ambiente atual, instale a CLI globalmente via `uv tool install --python 3.12 graphifyy` e gere o grafo de código localmente sem API Key usando `graphify update .`, ou prossiga lendo diretamente os módulos relevantes em `app/` e `frontend/`.
 3.  **Sincronização Pós-Alteração:** Ao concluir modificações estruturais no código, atualize o grafo local rodando `graphify update .`.
 
-## 📊 Gestão e Rastreabilidade (Linear MCP)
-* **Projeto no Linear:** "LicitaDocs"
-* **Identificador da Equipe (Team Key):** LIC
-* **Regra de Commits:** Todo commit gerado para resolver uma tarefa deve seguir o padrão Conventional Commits com a tag da issue no início da descrição (ex: `feat(core): LIC-12 reestrutura módulo de contratos`).
-* **Regra de Atualização:** Antes de iniciar qualquer modificação de código, altere o status da issue correspondente no Linear para "In Progress". Ao finalizar e testar, mova para "Done" utilizando as ferramentas do servidor MCP.
+## 📊 Gestão e Rastreabilidade (GitHub Issues & Governança)
+* **Ferramenta Oficial de Tarefas:** **GitHub Issues** (`engmacieira/licitadocs`).
+* **Regra de Commits:** Todo commit deve seguir **Conventional Commits** limpo (ex.: `feat(core): reestrutura módulo de contratos`, `fix(vault): corrige download de certidão`).
+* **Vínculo em PRs:** Sempre vincular a Issue correspondente no corpo do PR via `Closes #<ID>` (resolução) ou `Refs #<ID>` (parcial).
+* **Regras Operacionais GitHub:** Consulte e siga `.github/AGENT_GITHUB_RULES.md` ao iniciar tarefas, abrir/atualizar PRs (`assignee`, `labels`, template), revisar CI/CodeRabbit/segurança e validar pós-merge. Nunca dê merge automático em `main` ou `develop`.
 
 ## 📂 Arquitetura e Organização
 O projeto adota uma estrutura clara de separação de responsabilidades para garantir escalabilidade e manutenibilidade.
