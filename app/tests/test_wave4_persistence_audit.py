@@ -113,7 +113,65 @@ def test_delete_company_commit_failure_skips_audit(client, db_session, monkeypat
         resp = client.delete(f"/admin/companies/{company.id}", headers=admin_headers)
 
     assert resp.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+    assert resp.json()["detail"] == "Erro interno ao remover empresa."
+    assert "Simulated commit failure" not in resp.json()["detail"]
     assert audit_calls == []
+
+
+def test_re_registering_soft_deleted_cnpj_returns_controlled_409(client, db_session, monkeypatch):
+    """
+    Garante que tentar recadastrar um CNPJ de empresa em soft-delete retorna 409 Conflict
+    (e não 500 por violação de índice UNIQUE) tanto em /admin/companies quanto em /auth/register.
+    """
+    import io
+
+    async def fake_save(f, d):
+        return (f"documentos-usuarios/fake_{f.filename}", 1024)
+
+    monkeypatch.setattr("app.routers.auth_router.save_upload_file", fake_save)
+
+    admin, admin_headers = _create_admin(db_session)
+    cnpj = generate_valid_cnpj()
+    company = Company(
+        cnpj=cnpj,
+        razao_social="Empresa Para Excluir LTDA",
+        owner_id=admin.id,
+        is_active=True,
+    )
+    db_session.add(company)
+    db_session.commit()
+
+    # 1. Exclui via soft-delete persistido
+    del_resp = client.delete(f"/admin/companies/{company.id}", headers=admin_headers)
+    assert del_resp.status_code == status.HTTP_204_NO_CONTENT
+
+    # 2. Recadastro via /admin/companies -> 409 Conflict
+    admin_recreate = client.post(
+        "/admin/companies",
+        json={"cnpj": cnpj, "razao_social": "Recadastro Admin LTDA"},
+        headers=admin_headers,
+    )
+    assert admin_recreate.status_code == status.HTTP_409_CONFLICT
+
+    # 3. Recadastro via /auth/register -> 409 Conflict
+    files = {
+        "social_contract": ("contract.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "cnpj_card": ("cnpj.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "responsible_doc": ("id.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+    }
+    register_recreate = client.post(
+        "/auth/register",
+        data={
+            "email": f"re_reg_{os.urandom(4).hex()}@example.com",
+            "password": "Password123!",
+            "legal_name": "Recadastro Auth LTDA",
+            "cnpj": cnpj,
+            "responsible_name": "Dono Novo",
+            "cpf": generate_valid_cpf(),
+        },
+        files=files,
+    )
+    assert register_recreate.status_code == status.HTTP_409_CONFLICT
 
 
 def test_delete_emission_rule_commits_and_attributes_admin_in_audit(client, db_session, monkeypatch):

@@ -49,6 +49,14 @@ class CompanyRepository(BaseRepository[Company]):
         return cls.get_active_query(db).filter(cls.model.cnpj == cnpj).first()
 
     @classmethod
+    def get_by_cnpj_including_deleted(cls, db: Session, cnpj: str) -> Optional[Company]:
+        """
+        Busca uma empresa pelo CNPJ incluindo registros com soft-delete,
+        evitando violação de unicidade (HTTP 500) em tentativas de recadastro.
+        """
+        return db.query(cls.model).filter(cls.model.cnpj == cnpj).first()
+
+    @classmethod
     def update(cls, db: Session, company_id: str, company_data: CompanyUpdate) -> Optional[Company]:
         """Atualiza dados da empresa. Retorna None se não encontrar."""
         # Usamos o método próprio (que já tem soft delete) em vez de db.query puro

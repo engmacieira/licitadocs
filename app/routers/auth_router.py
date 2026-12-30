@@ -94,7 +94,13 @@ async def register(
         raise HTTPException(status_code=400, detail="CPF já cadastrado no sistema.")
 
     from app.repositories.company_repository import CompanyRepository
-    if CompanyRepository.get_by_cnpj(db, onboarding_data.cnpj):
+    existing_company = CompanyRepository.get_by_cnpj_including_deleted(db, onboarding_data.cnpj)
+    if existing_company:
+        if existing_company.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CNPJ pertence a uma empresa excluída. Contate o suporte para reativação.",
+            )
         raise HTTPException(status_code=400, detail="CNPJ já cadastrado no sistema.")
 
     saved_files = []
@@ -307,7 +313,13 @@ async def oauth_register(
 
     # 2. Validações de Negócio (Duplicidade e Vínculo de Identidade)
     from app.repositories.company_repository import CompanyRepository
-    if CompanyRepository.get_by_cnpj(db, onboarding_data.cnpj):
+    existing_company = CompanyRepository.get_by_cnpj_including_deleted(db, onboarding_data.cnpj)
+    if existing_company:
+        if existing_company.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CNPJ pertence a uma empresa excluída. Contate o suporte para reativação.",
+            )
         raise HTTPException(status_code=400, detail="CNPJ já cadastrado no sistema.")
 
     user_by_id = UserRepository.get_by_id(db, verified_supabase_user_id)

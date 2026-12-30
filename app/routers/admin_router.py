@@ -49,8 +49,14 @@ def create_company(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_role([UserRole.ADMIN.value]))
 ):
-    # Uso limpo do repositório blindado
-    if CompanyRepository.get_by_cnpj(db, company.cnpj):
+    # Uso limpo do repositório (inclui soft-deleted para evitar HTTP 500 por índice UNIQUE)
+    existing_company = CompanyRepository.get_by_cnpj_including_deleted(db, company.cnpj)
+    if existing_company:
+        if existing_company.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CNPJ pertence a uma empresa excluída. Contate o suporte para reativação.",
+            )
         raise HTTPException(status_code=400, detail="Já existe uma empresa com este CNPJ.")
     return CompanyRepository.create(db, company)
 
@@ -111,8 +117,8 @@ def delete_company(
 ):
     try:
         success = CompanyRepository.delete(db, company_id, actor_id=str(current_admin.id))
-    except ValueError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=500, detail="Erro interno ao remover empresa.")
     if not success:
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
     return None
