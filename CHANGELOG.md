@@ -53,6 +53,13 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * `requirements.txt` e `pytest.ini` (consolidados em `pyproject.toml` e `uv.lock`).
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
+### Segurança
+* **Onda 1 P0 — Autenticação, OAuth e Vazamento de Tokens (`#117`):**
+  * `POST /auth/oauth-register` agora exige e valida token Bearer do provedor OAuth (`audience="authenticated"`), deriva `sub` e `email` exclusivamente do token verificado e bloqueia conflitos de identidade, contas inativas ou contas administrativas.
+  * Fallback JWT em `app/dependencies.py` passa a exigir `type == "access"`, rejeitando tokens de `email_verification`, `password_reset` ou sem `type` como sessão Bearer.
+  * Tokens de recuperação de senha (`POST /auth/reset-password`) agora usam fingerprint HMAC do `password_hash` atual e atualização condicional atômica, tornando-os de uso único e invalidados após qualquer troca de senha (`PATCH /users/me/password`).
+  * `PostHogPageView.tsx` e `frontend/src/lib/posthog.ts` sanitizam URLs (`origin + pathname`) via `sanitizeUrlForAnalytics` e `before_send` em todos os eventos (inclusive `$pageleave`), impedindo vazamento de `?token=...` para analytics.
+
 ---
 
 ## [2.1.0] - 2026-11-21

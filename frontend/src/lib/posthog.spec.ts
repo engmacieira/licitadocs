@@ -7,6 +7,7 @@ import {
   isPostHogInitialized,
   resetPostHog,
   resetPostHogStateForTests,
+  sanitizeUrlForAnalytics,
   trackEvent,
 } from './posthog';
 
@@ -101,6 +102,7 @@ describe('posthog', () => {
       },
       mask_all_text: true,
       mask_all_element_attributes: true,
+      before_send: expect.any(Function),
     });
 
     trackEvent('document_uploaded', { source: 'vault' });
@@ -145,5 +147,58 @@ describe('posthog', () => {
         api_host: 'https://eu.i.posthog.com',
       }),
     );
+  });
+
+  it('remove query strings e fragmentos de URLs sensíveis em sanitizeUrlForAnalytics e before_send', () => {
+    expect(
+      sanitizeUrlForAnalytics('https://licitadocs.com.br/reset-password?token=eyJsecret#section'),
+    ).toBe('https://licitadocs.com.br/reset-password');
+
+    expect(
+      sanitizeUrlForAnalytics('https://licitadocs.com.br/verify-email?token=verify_secret'),
+    ).toBe('https://licitadocs.com.br/verify-email');
+
+    initPostHog({
+      MODE: 'production',
+      PROD: true,
+      VITE_POSTHOG_KEY: 'test-key',
+    });
+
+    const initOptions = vi.mocked(posthog.init).mock.calls[0][1] as {
+      before_send?: (event: { event: string; properties?: Record<string, unknown> }) => {
+        event: string;
+        properties?: Record<string, unknown>;
+      };
+    };
+
+    const sanitizedPageleave = initOptions.before_send?.({
+      event: '$pageleave',
+      properties: {
+        $current_url: 'https://licitadocs.com.br/reset-password?token=secret_jwt',
+        $referrer: 'https://licitadocs.com.br/verify-email?token=another_secret',
+        $session_entry_url: 'https://licitadocs.com.br/reset-password?token=entry_secret_jwt',
+        $session_entry_referrer: 'https://licitadocs.com.br/verify-email?token=entry_ref_secret',
+      },
+    });
+
+    expect(sanitizedPageleave?.properties?.$current_url).toBe(
+      'https://licitadocs.com.br/reset-password',
+    );
+    expect(sanitizedPageleave?.properties?.$referrer).toBe(
+      'https://licitadocs.com.br/verify-email',
+    );
+    expect(sanitizedPageleave?.properties?.$session_entry_url).toBe(
+      'https://licitadocs.com.br/reset-password',
+    );
+    expect(sanitizedPageleave?.properties?.$session_entry_referrer).toBe(
+      'https://licitadocs.com.br/verify-email',
+    );
+
+    trackEvent('$pageview', {
+      $current_url: 'https://licitadocs.com.br/reset-password?token=secret_jwt',
+    });
+    expect(posthog.capture).toHaveBeenCalledWith('$pageview', {
+      $current_url: 'https://licitadocs.com.br/reset-password',
+    });
   });
 });

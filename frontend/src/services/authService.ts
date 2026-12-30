@@ -43,10 +43,11 @@ export const authService = {
      * @param {FormData} registerData - Objeto FormData contendo dados cadastrais (sem senha) e ficheiros.
      * @returns {Promise<AuthResponse>}
      */
-    oauthRegister: async (registerData: FormData): Promise<AuthResponse> => {
+    oauthRegister: async (registerData: FormData, providerAccessToken: string): Promise<AuthResponse> => {
         const { data } = await api.post<AuthResponse>('/auth/oauth-register', registerData, {
             headers: {
                 'Content-Type': 'multipart/form-data',
+                Authorization: `Bearer ${providerAccessToken}`,
             },
         });
         return data;

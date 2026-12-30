@@ -20,6 +20,36 @@ from app.repositories.user_repository import UserRepository
 # Configuração do esquema OAuth2 para integração automática com o Swagger UI
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
+def verify_supabase_oauth_token(token: str) -> dict[str, str]:
+    """
+    Valida o JWT emitido pelo provedor OAuth (Supabase Auth) e extrai
+    o identificador (`sub`) e o e-mail verificado do usuário.
+    Rejeita tokens internos sem `audience="authenticated"`.
+    """
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Token OAuth do provedor inválido ou expirado.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    jwt_key = settings.SUPABASE_JWT_SECRET or settings.SECRET_KEY
+    try:
+        payload = jwt.decode(
+            token,
+            jwt_key,
+            algorithms=[settings.ALGORITHM],
+            audience="authenticated",
+        )
+    except PyJWTError:
+        raise credentials_exception
+
+    sub = str(payload.get("sub") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    if not sub or "@" in sub or not email or "@" not in email:
+        raise credentials_exception
+
+    return {"sub": sub, "email": email}
+
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     """
     Decodifica o Token JWT do Supabase e recupera o usuário do banco de dados.
@@ -50,9 +80,13 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
             raise PyJWTError("Legacy token detected in primary decode")
             
     except PyJWTError:
-        # Se falhar, tentamos validar sem audience (fallback para tokens antigos ou customizados)
+        # Se falhar, tentamos validar sem audience (fallback apenas para tokens de sessão "access")
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            token_type = payload.get("type")
+            if token_type != "access":
+                raise credentials_exception
+
             email_val = payload.get("sub") # No antigo usávamos email como sub
             if not email_val:
                 raise credentials_exception
