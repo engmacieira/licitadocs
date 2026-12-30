@@ -71,16 +71,17 @@ describe('PaymentSuccessPage', () => {
         expect(screen.getByText(/Referência: licita-123/i)).toBeInTheDocument();
     });
 
-    it('deve exibir confirmação e link para comprovante quando is_payment_active for true', async () => {
+    it('deve exibir confirmação e link para comprovante vindo do backend autenticado (ignorando query string)', async () => {
         vi.mocked(paymentService.getStatus).mockResolvedValueOnce({
             company_id: 'comp-123',
             is_payment_active: true,
             subscription_status: 'active',
             subscription_plan: 'PRO',
+            latest_receipt_url: 'https://pay.stripe.com/receipts/1',
         });
 
         renderSuccessPage(
-            '/payment/success?order_nsu=licita-123&receipt_url=https://pay.stripe.com/receipts/1'
+            '/payment/success?order_nsu=licita-123&receipt_url=https://evil.example/phish'
         );
 
         await waitFor(() => {
