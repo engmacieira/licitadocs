@@ -54,6 +54,9 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
 ### Segurança
+* **Onda 4 P2 — Persistência de Soft-Delete e Atribuição de Auditoria (`#120`):**
+  * `CompanyRepository.delete` e `EmissionRuleRepository.delete` agora efetivam `db.commit()` (com rollback em falhas) via `BaseRepository.soft_delete(..., commit=True)` antes de retornar sucesso e só disparam eventos de auditoria após o commit confirmado.
+  * `DELETE /admin/companies/{company_id}` e `DELETE /emission-rules/{rule_id}` propagam explicitamente `actor_id=str(current_admin.id)` para a auditoria, evitando perda de atribuição de `AuditLog.user_id` entre worker threads síncronas do FastAPI.
 * **Onda 3 P2 — Integridade de Onboarding e Aprovação de Documentos (`#119`):**
   * `PATCH /companies/{company_id}/onboarding-step?step=contract` agora exige verificação server-side de que `Contrato SaaS Assinado` e `Procuração Assinada` (com anexos físicos válidos) foram enviados pela empresa (preservando override de `ADMIN`), mantendo `step=payment` bloqueado para clientes.
   * `POST /documents/upload` agora força `is_client_upload=True` e status inicial pendente para não-admins, rejeitando com `403` tentativas de clientes de enviar `is_client_upload=false` ou sobrescrever `status`.
