@@ -182,7 +182,6 @@ export function AdminPaymentsOrchestrator() {
     };
 
     const handleEventsPageChange = async (nextPage: number) => {
-        setEventsPage(nextPage);
         setEventsLoading(true);
         const gen = ++loadGenerationRef.current;
         try {
@@ -191,6 +190,7 @@ export function AdminPaymentsOrchestrator() {
                 limit: EVENTS_PER_PAGE,
             });
             if (gen !== loadGenerationRef.current) return;
+            setEventsPage(nextPage);
             setEvents(eventsData.items);
             setEventsTotal(eventsData.total);
         } catch (error) {

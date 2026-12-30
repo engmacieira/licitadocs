@@ -84,21 +84,7 @@ export function PaymentSuccessOrchestrator() {
         [companyId, reloadContext, clearPollTimer],
     );
 
-    const handleManualVerify = useCallback(async () => {
-        clearPollTimer();
-        setIsPolling(false);
-        const gen = ++requestGenRef.current;
-        setVerificationState('loading');
-        await checkStatusOnce(gen);
-    }, [checkStatusOnce, clearPollTimer]);
-
-    useEffect(() => {
-        if (authLoading || !companyId) {
-            return;
-        }
-
-        pollAttemptsRef.current = 0;
-
+    const runPollCycle = useCallback(async () => {
         const poll = async () => {
             const gen = ++requestGenRef.current;
             const state = await checkStatusOnce(gen);
@@ -107,19 +93,37 @@ export function PaymentSuccessOrchestrator() {
             if (state === 'pending' && mode !== 'sandbox' && pollAttemptsRef.current < MAX_POLL_ATTEMPTS) {
                 pollAttemptsRef.current += 1;
                 setIsPolling(true);
-                pollTimerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
+                pollTimerRef.current = setTimeout(() => {
+                    void poll();
+                }, POLL_INTERVAL_MS);
             } else {
                 setIsPolling(false);
             }
         };
 
-        poll();
+        await poll();
+    }, [checkStatusOnce, mode]);
+
+    const handleManualVerify = useCallback(async () => {
+        clearPollTimer();
+        setIsPolling(false);
+        setVerificationState('loading');
+        await runPollCycle();
+    }, [clearPollTimer, runPollCycle]);
+
+    useEffect(() => {
+        if (authLoading || !companyId) {
+            return;
+        }
+
+        pollAttemptsRef.current = 0;
+        void runPollCycle();
 
         return () => {
             requestGenRef.current += 1;
             clearPollTimer();
         };
-    }, [authLoading, companyId, mode, checkStatusOnce, clearPollTimer]);
+    }, [authLoading, companyId, runPollCycle, clearPollTimer]);
 
     const effectiveVerificationState: VerificationState = !authLoading && !companyId ? 'error' : verificationState;
 

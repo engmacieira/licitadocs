@@ -213,3 +213,39 @@ def test_process_stripe_webhook_activation_idempotency_and_refund(db_session, te
     db_session.refresh(test_company)
     assert test_company.is_payment_active is False
     assert test_company.subscription_status == "refunded"
+
+    # Reativa via invoice.paid e valida cenário separado de charge.refunded
+    invoice_paid = {
+        "id": "evt_inv_004",
+        "type": "invoice.paid",
+        "data": {
+            "object": {
+                "id": "in_001",
+                "object": "invoice",
+                "customer": "cus_001",
+                "amount_paid": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+            }
+        },
+    }
+    res_inv = PaymentService.process_stripe_webhook(db_session, invoice_paid, b"{}")
+    assert res_inv["is_payment_active"] is True
+
+    refund_event = {
+        "id": "evt_refund_005",
+        "type": "charge.refunded",
+        "data": {
+            "object": {
+                "id": "ch_001",
+                "object": "charge",
+                "customer": "cus_001",
+                "amount": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+            }
+        },
+    }
+    res_refund = PaymentService.process_stripe_webhook(db_session, refund_event, b"{}")
+    assert res_refund["is_payment_active"] is False
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is False
+    assert test_company.subscription_status == "refunded"

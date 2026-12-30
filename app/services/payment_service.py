@@ -157,13 +157,14 @@ class PaymentService:
                         {"price": settings.STRIPE_PRICE_PRO_ANNUAL, "quantity": 1}
                     ]
                 else:
+                    cycle_label = "Mensal" if normalized_cycle == "monthly" else "Anual"
                     line_items = [
                         {
                             "price_data": {
                                 "currency": plan_cfg.currency,
                                 "unit_amount": amount_cents,
                                 "product_data": {
-                                    "name": f"{plan_cfg.name} — Assinatura Anual",
+                                    "name": f"{plan_cfg.name} — Assinatura {cycle_label}",
                                     "description": plan_cfg.description,
                                 },
                             },
