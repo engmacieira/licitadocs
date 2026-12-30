@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PaymentOrchestrator } from './PaymentOrchestrator';
 import { useAuth } from '../../contexts/AuthContext';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { paymentService } from '../../services/paymentService';
 import { toast } from 'sonner';
 
@@ -16,21 +16,23 @@ vi.mock('react-router-dom', async (importOriginal) => {
         ...actual,
         useLocation: vi.fn(),
         useNavigate: vi.fn(),
+        useSearchParams: vi.fn(),
     };
 });
 
 vi.mock('../../services/paymentService', () => ({
     paymentService: {
+        getPlans: vi.fn(),
         createCheckout: vi.fn(),
         getStatus: vi.fn(),
     },
 }));
 
 vi.mock('sonner', () => ({
-    toast: {
+    toast: Object.assign(vi.fn(), {
         success: vi.fn(),
         error: vi.fn(),
-    },
+    }),
 }));
 
 describe('PaymentOrchestrator Integration', () => {
@@ -64,6 +66,24 @@ describe('PaymentOrchestrator Integration', () => {
 
         vi.mocked(useNavigate).mockReturnValue(mockNavigate);
         vi.mocked(useLocation).mockReturnValue(mockLocation);
+        vi.mocked(useSearchParams).mockReturnValue([new URLSearchParams(), vi.fn()]);
+        vi.mocked(paymentService.getPlans).mockResolvedValue({
+            default_plan: 'PRO',
+            payment_methods: ['card', 'pix'],
+            plans: [
+                {
+                    code: 'PRO',
+                    name: 'LicitaDocs PRO',
+                    description: 'Assinatura Anual',
+                    annual_price_brl: 178.8,
+                    monthly_price_brl: 14.9,
+                    annual_price_cents: 17880,
+                    monthly_price_cents: 1490,
+                    billing_period_days: 365,
+                    currency: 'brl',
+                },
+            ],
+        });
         vi.mocked(useAuth).mockReturnValue({
             currentCompany: mockCompany,
             loading: false,
@@ -74,13 +94,14 @@ describe('PaymentOrchestrator Integration', () => {
         vi.unstubAllGlobals();
     });
 
-    it('should render OrderSummary and InfinitePayCheckoutForm with company info from context', () => {
+    it('should render OrderSummary and StripeCheckoutForm with company info from context', async () => {
         render(<PaymentOrchestrator />);
 
         expect(screen.getByText('Resumo do Pedido')).toBeInTheDocument();
         expect(screen.getByText('Pagamento Seguro')).toBeInTheDocument();
         expect(screen.getByText('Empresa do Contexto')).toBeInTheDocument();
         expect(screen.getByText('Responsavel do Contexto')).toBeInTheDocument();
+        await waitFor(() => expect(paymentService.getPlans).toHaveBeenCalled());
     });
 
     it('should fallback to location state if context company lacks names', () => {
@@ -102,17 +123,20 @@ describe('PaymentOrchestrator Integration', () => {
         expect(screen.getByText('Responsavel do Location')).toBeInTheDocument();
     });
 
-    it('should redirect externally when checkout_url is an http/https URL', async () => {
+    it('should redirect externally when checkout_url is an http/https Stripe URL', async () => {
         vi.mocked(paymentService.createCheckout).mockResolvedValueOnce({
-            checkout_url: 'https://checkout.infinitepay.io/invoice/123',
+            checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_123',
+            session_id: 'cs_test_123',
             order_nsu: 'licita-123',
             status: 'pending',
-            mode: 'infinitepay',
+            mode: 'stripe',
+            amount_cents: 17880,
+            currency: 'brl',
         });
 
         render(<PaymentOrchestrator />);
 
-        const paymentButton = screen.getByRole('button', { name: /Pagar com Infinite Pay/i });
+        const paymentButton = screen.getByRole('button', { name: /Pagar com Stripe/i });
         fireEvent.click(paymentButton);
 
         expect(screen.getByText('Gerando checkout...')).toBeInTheDocument();
@@ -123,26 +147,31 @@ describe('PaymentOrchestrator Integration', () => {
                 plan: 'PRO',
                 billing_cycle: 'annual',
             });
-            expect(mockLocationAssign).toHaveBeenCalledWith('https://checkout.infinitepay.io/invoice/123');
+            expect(mockLocationAssign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_123');
         });
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('should navigate internally when checkout_url is a relative sandbox URL', async () => {
         vi.mocked(paymentService.createCheckout).mockResolvedValueOnce({
-            checkout_url: '/payment/success?order_nsu=licita-123&mode=sandbox',
+            checkout_url: '/payment/success?session_id=cs_sandbox_1&order_nsu=licita-123&mode=sandbox',
+            session_id: 'cs_sandbox_1',
             order_nsu: 'licita-123',
             status: 'pending',
             mode: 'sandbox',
+            amount_cents: 17880,
+            currency: 'brl',
         });
 
         render(<PaymentOrchestrator />);
 
-        const paymentButton = screen.getByRole('button', { name: /Pagar com Infinite Pay/i });
+        const paymentButton = screen.getByRole('button', { name: /Pagar com Stripe/i });
         fireEvent.click(paymentButton);
 
         await waitFor(() => {
-            expect(mockNavigate).toHaveBeenCalledWith('/payment/success?order_nsu=licita-123&mode=sandbox');
+            expect(mockNavigate).toHaveBeenCalledWith(
+                '/payment/success?session_id=cs_sandbox_1&order_nsu=licita-123&mode=sandbox',
+            );
         });
         expect(mockLocationAssign).not.toHaveBeenCalled();
     });
@@ -152,14 +181,14 @@ describe('PaymentOrchestrator Integration', () => {
 
         render(<PaymentOrchestrator />);
 
-        const paymentButton = screen.getByRole('button', { name: /Pagar com Infinite Pay/i });
+        const paymentButton = screen.getByRole('button', { name: /Pagar com Stripe/i });
         fireEvent.click(paymentButton);
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledWith('Falha ao iniciar pagamento', expect.any(Object));
         });
 
-        expect(screen.getByRole('button', { name: /Pagar com Infinite Pay/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Pagar com Stripe/i })).toBeInTheDocument();
         expect(screen.queryByText('Gerando checkout...')).not.toBeInTheDocument();
     });
 
@@ -171,7 +200,7 @@ describe('PaymentOrchestrator Integration', () => {
 
         render(<PaymentOrchestrator />);
 
-        const paymentButton = screen.getByRole('button', { name: /Pagar com Infinite Pay/i });
+        const paymentButton = screen.getByRole('button', { name: /Pagar com Stripe/i });
         fireEvent.click(paymentButton);
 
         expect(toast.error).toHaveBeenCalledWith('Sessão expirada', expect.any(Object));

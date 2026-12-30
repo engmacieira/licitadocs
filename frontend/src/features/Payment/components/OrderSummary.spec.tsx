@@ -4,39 +4,43 @@ import { OrderSummary } from './OrderSummary';
 import { APP_CONFIG, PRICING_CONFIG } from '../../../config/app.config';
 
 describe('OrderSummary Component', () => {
-    it('should render the order summary title and icon', () => {
+    it('should render the order summary title', () => {
         render(<OrderSummary />);
-        
         expect(screen.getByText('Resumo do Pedido')).toBeInTheDocument();
     });
 
-    it('should render the plan details and base price', () => {
+    it('should render fallback annual and monthly equivalent prices without fake R$ 0,00 discount', () => {
         render(<OrderSummary />);
-        
-        const priceStr = `R$ ${PRICING_CONFIG.plans.PRO.annualPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-        expect(screen.getByText(`${APP_CONFIG.name} Business`)).toBeInTheDocument();
+
+        const annualStr = `R$ ${PRICING_CONFIG.plans.PRO.annualPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+        const monthlyStr = `R$ ${PRICING_CONFIG.plans.PRO.monthlyEquivalent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/mês`;
+
+        expect(screen.getByText(`${APP_CONFIG.name} PRO`)).toBeInTheDocument();
         expect(screen.getByText('Assinatura Anual')).toBeInTheDocument();
-        expect(screen.getAllByText(priceStr)).toHaveLength(2);
+        expect(screen.getAllByText(annualStr).length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText(monthlyStr)).toBeInTheDocument();
+        expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
     });
 
-    it('should render the discount information', () => {
-        render(<OrderSummary />);
-        
-        const priceStr = `R$ ${PRICING_CONFIG.plans.PRO.annualPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-        expect(screen.getByText('Desconto (Lançamento)')).toBeInTheDocument();
-        expect(screen.getByText(`- ${priceStr}`)).toBeInTheDocument();
-    });
+    it('should render dynamic prices received from backend plan prop', () => {
+        render(
+            <OrderSummary
+                plan={{
+                    code: 'PRO',
+                    name: 'LicitaDocs PRO Custom',
+                    description: 'Plano anual completo',
+                    annual_price_brl: 360.0,
+                    monthly_price_brl: 30.0,
+                    annual_price_cents: 36000,
+                    monthly_price_cents: 3000,
+                    billing_period_days: 365,
+                    currency: 'brl',
+                }}
+            />,
+        );
 
-    it('should render the final total as R$ 0,00', () => {
-        render(<OrderSummary />);
-        
-        expect(screen.getByText('Total a pagar hoje')).toBeInTheDocument();
-        expect(screen.getByText('R$ 0,00')).toBeInTheDocument();
-    });
-
-    it('should render the free trial notice', () => {
-        render(<OrderSummary />);
-        
-        expect(screen.getByText(/O seu período de teste gratuito começa hoje/i)).toBeInTheDocument();
+        expect(screen.getByText('LicitaDocs PRO Custom')).toBeInTheDocument();
+        expect(screen.getAllByText('R$ 360,00').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText('R$ 30,00/mês')).toBeInTheDocument();
     });
 });

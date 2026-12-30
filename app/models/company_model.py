@@ -60,10 +60,12 @@ class Company(Base, SoftDeleteMixin):
     is_contract_signed = Column(Boolean, default=False, doc="4. Procuração digital assinada")
     is_admin_verified = Column(Boolean, default=False, doc="5. Verificação manual da equipe LicitaDoc")
 
-    # --- Assinatura e Recorrência (Infinite Pay) ---
+    # --- Assinatura e Pagamentos (Stripe) ---
+    stripe_customer_id = Column(String, unique=True, index=True, nullable=True, doc="ID do cliente no Stripe (cus_...)")
     subscription_status = Column(String, default="pending", doc="Status da assinatura (pending, active, past_due, canceled, expired, refunded)")
     subscription_plan = Column(String, nullable=True, default="PRO", doc="Plano contratado")
-    subscription_external_id = Column(String, nullable=True, index=True, doc="Identificador externo da assinatura/pedido")
+    subscription_billing_cycle = Column(String, nullable=True, default="annual", doc="Ciclo de cobrança (annual, monthly)")
+    subscription_external_id = Column(String, nullable=True, index=True, doc="Identificador externo da sessão/assinatura Stripe")
     subscription_current_period_end = Column(DateTime(timezone=True), nullable=True, doc="Fim do período vigente da assinatura")
     last_payment_at = Column(DateTime(timezone=True), nullable=True, doc="Data/hora do último pagamento confirmado")
     

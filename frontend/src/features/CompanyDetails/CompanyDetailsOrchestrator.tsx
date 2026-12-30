@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, AlertCircle, MessageSquareShare } from 'lucide-react';
@@ -6,7 +6,8 @@ import { ArrowLeft, AlertCircle, MessageSquareShare } from 'lucide-react';
 // Serviços
 import { companyService } from '../../services/companyService';
 import { documentService } from '../../services/documentService';
-import type { Company, DocumentDTO } from '../../types';
+import { paymentService } from '../../services/paymentService';
+import type { AdminPaymentEvent, Company, DocumentDTO, PaymentStatusResponse } from '../../types';
 
 // Componentes UI
 import { Button } from '../../components/ui/Button';
@@ -16,6 +17,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { CompanyHeader } from './components/CompanyHeader';
 import { CompanyInfoCard } from './components/CompanyInfoCard';
 import { CompanyDocumentsList } from './components/CompanyDocumentsList';
+import { CompanySubscriptionCard } from './components/CompanySubscriptionCard';
 
 /**
  * Orquestrador dos Detalhes da Empresa.
@@ -30,6 +32,7 @@ export function CompanyDetailsOrchestrator() {
     // --- ESTADOS DE DADOS ---
     const [company, setCompany] = useState<Company | null>(null);
     const [documents, setDocuments] = useState<DocumentDTO[]>([]);
+    const [paymentEvents, setPaymentEvents] = useState<AdminPaymentEvent[]>([]);
 
     // --- ESTADOS DE UI ---
     const [loading, setLoading] = useState(true);
@@ -38,6 +41,7 @@ export function CompanyDetailsOrchestrator() {
     // --- ESTADOS DE MODERAÇÃO [US-2905 / US-2907] ---
     const [pendingNotes, setPendingNotes] = useState("");
     const [isSavingModeration, setIsSavingModeration] = useState(false);
+    const eventsRequestIdRef = useRef(0);
 
     /**
      * Carrega os dados da empresa e os documentos em paralelo.
@@ -46,12 +50,19 @@ export function CompanyDetailsOrchestrator() {
         async function loadData() {
             if (!id) return;
             try {
-                const [companyData, docsData] = await Promise.all([
+                const [companyData, docsData, eventsData] = await Promise.all([
                     companyService.getById(id),
-                    documentService.getAll(id)
+                    documentService.getAll(id),
+                    paymentService.getAdminEvents({ company_id: id, limit: 10 }).catch(() => ({
+                        items: [],
+                        total: 0,
+                        skip: 0,
+                        limit: 10,
+                    })),
                 ]);
                 setCompany(companyData);
                 setDocuments(docsData);
+                setPaymentEvents(eventsData.items);
 
                 // Carrega o estado inicial das pendências
                 setPendingNotes(companyData.pending_docs_notes || "");
@@ -125,6 +136,34 @@ export function CompanyDetailsOrchestrator() {
         setPendingNotes(prev => prev ? `${prev}\n- ${alert}` : `- ${alert}`);
     };
 
+    const handleSubscriptionUpdated = (updated: PaymentStatusResponse) => {
+        setCompany((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      is_payment_active: updated.is_payment_active,
+                      subscription_status: updated.subscription_status,
+                      subscription_plan: updated.subscription_plan,
+                      subscription_billing_cycle: updated.subscription_billing_cycle,
+                      subscription_current_period_end: updated.subscription_current_period_end,
+                      last_payment_at: updated.last_payment_at,
+                      stripe_customer_id: updated.stripe_customer_id,
+                  }
+                : prev,
+        );
+        if (id) {
+            const reqId = ++eventsRequestIdRef.current;
+            paymentService
+                .getAdminEvents({ company_id: id, limit: 10 })
+                .then((res) => {
+                    if (reqId === eventsRequestIdRef.current) {
+                        setPaymentEvents(res.items);
+                    }
+                })
+                .catch(() => undefined);
+        }
+    };
+
     // --- RENDERIZAÇÃO CONDICIONAL ---
     if (loading) {
         return <div className="p-8"><Skeleton className="h-64 w-full rounded-xl" /></div>;
@@ -150,6 +189,13 @@ export function CompanyDetailsOrchestrator() {
                 company={company}
                 onApprove={handleApprove}
                 approving={approving}
+            />
+
+            {/* Card Financeiro & Assinatura (Stripe) */}
+            <CompanySubscriptionCard
+                company={company}
+                events={paymentEvents}
+                onSubscriptionUpdated={handleSubscriptionUpdated}
             />
 
             {/* Grelha de Informação Isolada e Painel de Moderação */}

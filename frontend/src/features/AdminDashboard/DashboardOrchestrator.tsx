@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, AlertTriangle, ShieldAlert, Clock, FolderOpen, UserPlus } from 'lucide-react';
+import { Building2, AlertTriangle, ShieldAlert, Clock, FolderOpen, UserPlus, CreditCard } from 'lucide-react';
 
 // Integrações e Serviços
 import { companyService } from '../../services/companyService';
@@ -29,6 +29,7 @@ export function DashboardOrchestrator() {
 
     // --- ESTADOS DE DADOS (KPIs) ---
     const [totalCompanies, setTotalCompanies] = useState(0);
+    const [activeSubscriptions, setActiveSubscriptions] = useState(0);
     const [pendingCompanies, setPendingCompanies] = useState<Company[]>([]);
     const [expiringDocs, setExpiringDocs] = useState<DocumentDTO[]>([]);
     const [irregularDocs, setIrregularDocs] = useState<DocumentDTO[]>([]);
@@ -48,6 +49,7 @@ export function DashboardOrchestrator() {
                 ]);
 
                 setTotalCompanies(companiesData.length);
+                setActiveSubscriptions(companiesData.filter(c => c.is_payment_active).length);
                 setPendingCompanies(companiesData.filter(c => !c.is_admin_verified));
                 setExpiringDocs(expiringData);
                 setIrregularDocs(irregularData);
@@ -94,7 +96,10 @@ export function DashboardOrchestrator() {
                     <h1 className="text-2xl font-bold text-slate-900">Visão Operacional</h1>
                     <p className="text-sm text-slate-500">Acompanhamento de regularidade e saúde das empresas.</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={() => navigate('/admin/payments')}>
+                        <CreditCard className="mr-2 h-4 w-4" /> Financeiro
+                    </Button>
                     <Button variant="outline" onClick={() => navigate('/admin/validity-monitor')}>
                         <ShieldAlert className="mr-2 h-4 w-4" /> Monitor Global
                     </Button>
@@ -118,7 +123,7 @@ export function DashboardOrchestrator() {
                         title="Empresas na Base"
                         value={totalCompanies}
                         icon={Building2}
-                        description="Clientes totais geridos"
+                        description={`${activeSubscriptions} com assinatura ativa`}
                         color="blue"
                     />
                     <StatsCard

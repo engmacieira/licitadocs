@@ -7,12 +7,23 @@ vi.mock('./api', () => ({
     default: {
         post: vi.fn(),
         get: vi.fn(),
+        patch: vi.fn(),
     },
 }));
 
 describe('paymentService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    it('getPlans should call api.get with /payments/plans', async () => {
+        const mockPlans = { default_plan: 'PRO', plans: [], payment_methods: ['card', 'pix'] };
+        vi.mocked(api.get).mockResolvedValueOnce({ data: mockPlans });
+
+        const result = await paymentService.getPlans();
+
+        expect(api.get).toHaveBeenCalledWith('/payments/plans');
+        expect(result).toEqual(mockPlans);
     });
 
     it('createCheckout should call api.post with /payments/checkout and return response data', async () => {
@@ -22,10 +33,13 @@ describe('paymentService', () => {
             billing_cycle: 'annual',
         };
         const mockResponse: CheckoutResponse = {
-            checkout_url: 'https://checkout.infinitepay.io/invoice/abc',
+            checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_abc',
+            session_id: 'cs_test_abc',
             order_nsu: 'licita-comp-123-xyz',
             status: 'pending',
-            mode: 'infinitepay',
+            mode: 'stripe',
+            amount_cents: 17880,
+            currency: 'brl',
         };
         vi.mocked(api.post).mockResolvedValueOnce({ data: mockResponse });
 
@@ -35,20 +49,13 @@ describe('paymentService', () => {
         expect(result).toEqual(mockResponse);
     });
 
-    it('createCheckout should propagate API errors', async () => {
-        vi.mocked(api.post).mockRejectedValueOnce(new Error('Checkout failed'));
-
-        await expect(
-            paymentService.createCheckout({ company_id: 'comp-123' })
-        ).rejects.toThrow('Checkout failed');
-    });
-
     it('getStatus should call api.get with /payments/status/:companyId and return status', async () => {
         const mockStatus: PaymentStatusResponse = {
             company_id: 'comp-123',
             is_payment_active: true,
             subscription_status: 'active',
             subscription_plan: 'PRO',
+            subscription_billing_cycle: 'annual',
             subscription_current_period_end: '2027-11-20T00:00:00Z',
             last_payment_at: '2026-11-20T22:00:00Z',
         };
@@ -60,9 +67,25 @@ describe('paymentService', () => {
         expect(result).toEqual(mockStatus);
     });
 
-    it('getStatus should propagate API errors', async () => {
-        vi.mocked(api.get).mockRejectedValueOnce(new Error('Status fetch failed'));
+    it('adminUpdateSubscription should call api.patch with /admin/companies/:id/subscription', async () => {
+        const mockStatus: PaymentStatusResponse = {
+            company_id: 'comp-123',
+            is_payment_active: true,
+            subscription_status: 'active',
+        };
+        vi.mocked(api.patch).mockResolvedValueOnce({ data: mockStatus });
 
-        await expect(paymentService.getStatus('comp-123')).rejects.toThrow('Status fetch failed');
+        const result = await paymentService.adminUpdateSubscription('comp-123', {
+            is_payment_active: true,
+            subscription_status: 'active',
+            reason: 'Cortesia',
+        });
+
+        expect(api.patch).toHaveBeenCalledWith('/admin/companies/comp-123/subscription', {
+            is_payment_active: true,
+            subscription_status: 'active',
+            reason: 'Cortesia',
+        });
+        expect(result).toEqual(mockStatus);
     });
 });

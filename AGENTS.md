@@ -76,7 +76,7 @@ Antes de propor ou implementar qualquer funcionalidade, consulte o grafo de conh
 | Cofre Digital, upload/download, catálogo de documentos, regras/fila de emissão e crawlers | `app/routers/document_router.py`, `emission_rule_router.py`, `app/services/crawlers/`, `ClientVault`, `CatalogSettings`, `ValidityMonitor` | `.skills/document-vault-crawlers/SKILL.md` |
 | Consultor IA (AI Concierge), RAG sobre o cofre, cota diária de tokens e segurança LLM | `app/core/ai_client.py`, `app/services/ai_service.py`, `ai_quota_repository.py`, `features/AIConsultant/` | `.skills/ai-concierge-rag/SKILL.md` |
 | Mensageria/Inbox bilateral, E-mail SMTP, WhatsApp e alertas automáticos de vencimento | `app/routers/message_router.py`, `whatsapp_service.py`, `email_service.py`, `document_notification_service.py`, `AdminInbox`, `HelpCenter`, `WhatsAppSection.tsx` | `.skills/communications-notifications/SKILL.md` |
-| Prospecção PNCP (CRM anti-SPAM), checkout, assinaturas e webhooks Infinite Pay | `app/routers/pncp_lead_router.py`, `payment_router.py`, `pncp_service.py`, `payment_service.py`, `pages/Admin/Leads/`, `features/Payment/` | `.skills/pncp-crm-payments/SKILL.md` |
+| Prospecção PNCP (CRM anti-SPAM), checkout, assinaturas e webhooks Stripe | `app/routers/pncp_lead_router.py`, `payment_router.py`, `pncp_service.py`, `payment_service.py`, `app/core/pricing.py`, `pages/Admin/Leads/`, `pages/Admin/Payments/`, `features/Payment/`, `features/AdminPayments/` | `.skills/pncp-crm-payments/SKILL.md` |
 | Arquitetura React/TS, rotas, Design System, Zod, declarações `.doc`/`.pdf` e assinatura digital | `frontend/src/App.tsx`, `config/app.config.ts`, `contexts/`, `components/`, `schemas/`, `types/`, `DocumentTemplates`, `DigitalSignature` | `.skills/frontend-architecture-ui/SKILL.md` |
 | Testes Pytest/Vitest/Playwright E2E, CI/CD, Docker/Nginx/Compose e governança | `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose*.yml`, `app/tests/`, `frontend/e2e/`, `playwright.config.ts` | `.skills/qa-ci-infra-ops/SKILL.md` |
 
@@ -96,7 +96,7 @@ Para economizar tokens e manter o foco na stack do `licitadocs`, siga a matriz d
 | **Cloudflare** (`cloudflare` / `cloudflare_cloudflare`) | Ativo sob demanda | Regras de borda, Bot Fight Mode, TLS 1.2, `security.txt` e AI Labyrinth. | Desenvolvimento local de features. |
 | **Swarm** (`swarm`) | Sob demanda (Pesado) | Refatorações paralelas multi-arquivo (ex.: backend + testes + tipagem frontend). | Edições simples ou correções rápidas em 1–2 arquivos. |
 | **Gemini API** (`gemini-api` / `gemini-api_gemini-api-docs`) | Sob demanda | Apenas ao trabalhar em integrações/extrações com IA dentro do produto. | Qualquer outra tarefa. |
-| **Stripe** (`stripe` / `stripe_stripe`) | Futuro (Desativado) | Ativar somente na sprint de implementação de billing, assinaturas e webhooks. | Manter desabilitado até o início do módulo de pagamentos. |
+| **Stripe** (`stripe` / `stripe_stripe`) | Ativo sob demanda | Gestão de produtos/preços, assinaturas, checkouts e auditoria de webhooks Stripe. | Tarefas sem relação com pagamentos ou faturamento. |
 | **Android CLD, Firebase, Google Docs/Drive/Sheets (`gdocs`, `gdrive`, `gsheets`), Data Agent Kit (`data-agent-kit-plugin`), Antigravity SDK (`google-antigravity-sdk`)** | Fora do escopo (Desativados) | Não fazem parte da stack core do `licitadocs`. | Manter desativados neste workspace para evitar imposto de tokens e ruído de ferramentas. |
 
 ### Regras de Economia de Contexto

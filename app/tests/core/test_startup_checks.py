@@ -151,18 +151,17 @@ def test_check_settings_contract_does_not_leak_secret_on_import_validation_error
     assert secret_token not in joined
 
 
-def test_check_sentry_and_infinitepay_handle_invalid_port(monkeypatch):
+def test_check_sentry_and_stripe_handle_invalid_config(monkeypatch):
     monkeypatch.setenv("SENTRY_DSN", "https://public@example.invalid:bad/1")
     res_sentry = startup_checks.check_sentry(timeout=1.0)
     assert res_sentry.status == "FAIL"
     assert res_sentry.blocking is True
 
-    monkeypatch.setenv("INFINITEPAY_ENABLED", "true")
-    monkeypatch.setenv("INFINITEPAY_HANDLE", "licitadocs")
-    monkeypatch.setenv("INFINITEPAY_API_URL", "https://api.infinitepay.io:bad")
-    res_ip = startup_checks.check_infinitepay(timeout=1.0)
-    assert res_ip.status == "FAIL"
-    assert res_ip.blocking is True
+    monkeypatch.setenv("STRIPE_ENABLED", "true")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "invalid-key-format")
+    res_stripe = startup_checks.check_stripe(timeout=1.0)
+    assert res_stripe.status == "FAIL"
+    assert res_stripe.blocking is True
 
 
 def test_check_whatsapp_rejects_invalid_url_and_remote_http(monkeypatch):

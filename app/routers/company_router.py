@@ -136,6 +136,11 @@ def update_onboarding_step(
     if step == "terms":
         company.is_terms_accepted = True
     elif step == "payment":
+        if current_user.role != UserRole.ADMIN.value:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Ativação de pagamento deve ocorrer via checkout/webhook Stripe ou ação administrativa.",
+            )
         company.is_payment_active = True
     elif step == "data":
         company.is_data_completed = True
