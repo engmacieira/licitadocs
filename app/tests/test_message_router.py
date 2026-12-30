@@ -20,13 +20,13 @@ def test_create_broadcast_admin_only(client, auth_headers, test_company):
 
 def test_mark_as_read_success(client, auth_headers, test_user, test_company, db_session):
     """Valida marcação de mensagem como lida."""
-    # 1. Cria mensagem via DB
+    # 1. Cria mensagem do sistema para o cliente confirmar leitura
     msg = Message(
         subject="Test Msg",
         content="Test Content",
         company_id=test_company.id,
         sender_id=test_user.id,
-        message_type="info",
+        message_type="system",
         is_read=False
     )
     db_session.add(msg)
@@ -181,7 +181,7 @@ def test_message_router_exceptions(client, auth_headers, admin_headers, test_com
         assert response.status_code == 500
 
     # 3. mark_as_read exception
-    msg = Message(company_id=test_company.id, sender_id=test_company.owner_id, content="X")
+    msg = Message(company_id=test_company.id, sender_id=test_company.owner_id, content="X", message_type="system")
     db_session.add(msg)
     db_session.commit()
     with patch("app.repositories.message_repository.MessageRepository.mark_as_read", side_effect=Exception("Error")):

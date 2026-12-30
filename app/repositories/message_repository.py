@@ -134,10 +134,29 @@ class MessageRepository(BaseRepository[Message]):
             raise e
 
     @classmethod
+    def can_user_mark_message_as_read(cls, message: Message, is_admin: bool) -> bool:
+        """
+        Regra compartilhada de destinatário:
+        - ADMIN só pode confirmar leitura de mensagens enviadas por CLIENT (não sistema).
+        - CLIENT só pode confirmar leitura de mensagens enviadas por ADMIN ou alertas do sistema.
+        """
+        from app.models.user_model import UserRole
+
+        if is_admin:
+            return bool(
+                message.sender
+                and message.sender.role == UserRole.CLIENT.value
+                and message.message_type != "system"
+            )
+        return bool(
+            (message.sender and message.sender.role == UserRole.ADMIN.value)
+            or message.message_type == "system"
+        )
+
+    @classmethod
     def mark_ticket_thread_as_read(cls, db: Session, ticket_id: str, is_admin: bool):
         """Marca como lidas as mensagens de um ticket, dependendo do leitor."""
         try:
-            from app.models.user_model import UserRole
             import datetime
 
             thread = cls.get_active_query(db).filter(
@@ -145,15 +164,9 @@ class MessageRepository(BaseRepository[Message]):
             ).all()
 
             for msg in thread:
-                if not msg.is_read:
-                    if is_admin:
-                        if msg.sender and msg.sender.role == UserRole.CLIENT.value:
-                            msg.is_read = True
-                            msg.read_at = datetime.datetime.now(datetime.timezone.utc)
-                    else:
-                        if (msg.sender and msg.sender.role == UserRole.ADMIN.value) or (msg.message_type == "system"):
-                            msg.is_read = True
-                            msg.read_at = datetime.datetime.now(datetime.timezone.utc)
+                if not msg.is_read and cls.can_user_mark_message_as_read(msg, is_admin=is_admin):
+                    msg.is_read = True
+                    msg.read_at = datetime.datetime.now(datetime.timezone.utc)
 
             db.commit()
         except DatabaseError as e:

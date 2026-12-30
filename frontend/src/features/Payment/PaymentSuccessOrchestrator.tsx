@@ -28,11 +28,10 @@ export function PaymentSuccessOrchestrator() {
 
     const sessionId = searchParams.get('session_id');
     const orderNsu = searchParams.get('order_nsu');
-    const queryReceiptUrl = searchParams.get('receipt_url');
     const mode = searchParams.get('mode');
 
     const [verificationState, setVerificationState] = useState<VerificationState>('loading');
-    const [receiptUrl, setReceiptUrl] = useState<string | null>(queryReceiptUrl);
+    const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
     const [isPolling, setIsPolling] = useState(false);
     const pollAttemptsRef = useRef(0);
     const requestGenRef = useRef(0);

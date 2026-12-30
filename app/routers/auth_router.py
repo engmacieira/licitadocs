@@ -2,6 +2,7 @@
 Router de Autenticação e Onboarding.
 Controla as rotas de cadastro complexo (Multipart Form), login JWT e utilitários de acesso.
 """
+import hmac
 import re
 import contextlib
 import asyncio
@@ -17,9 +18,15 @@ import secrets
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import create_access_token, verify_password, get_password_hash
+from app.core.security import (
+    compute_password_fingerprint,
+    create_access_token,
+    create_password_reset_token,
+    get_password_hash,
+    verify_password,
+)
 from app.core.rate_limit import limiter
-from app.dependencies import require_role
+from app.dependencies import oauth2_scheme, require_role, verify_supabase_oauth_token
 
 # Models & Repos
 from app.models.user_model import User, UserCompanyLink, UserCompanyRole, UserRole
@@ -87,7 +94,13 @@ async def register(
         raise HTTPException(status_code=400, detail="CPF já cadastrado no sistema.")
 
     from app.repositories.company_repository import CompanyRepository
-    if CompanyRepository.get_by_cnpj(db, onboarding_data.cnpj):
+    existing_company = CompanyRepository.get_by_cnpj_including_deleted(db, onboarding_data.cnpj)
+    if existing_company:
+        if existing_company.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CNPJ pertence a uma empresa excluída. Contate o suporte para reativação.",
+            )
         raise HTTPException(status_code=400, detail="CNPJ já cadastrado no sistema.")
 
     saved_files = []
@@ -217,7 +230,7 @@ async def register(
 
         # 10. Auto-Login (Retorna o JWT para o Frontend não precisar logar de novo)
         access_token = create_access_token(
-            data={"sub": new_user.email, "role": new_user.role, "user_id": new_user.id},
+            data={"sub": new_user.email, "role": new_user.role, "user_id": new_user.id, "type": "access"},
             expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         )
 
@@ -256,8 +269,9 @@ async def register(
 async def oauth_register(
     request: Request,
     background_tasks: BackgroundTasks,
-    email: EmailStr = Form(..., description="E-mail validado pelo provedor OAuth"),
-    supabase_user_id: str = Form(..., description="ID exato gerado pelo Supabase Auth"),
+    provider_token: str = Depends(oauth2_scheme),
+    email: Optional[EmailStr] = Form(None, description="E-mail validado pelo provedor OAuth (opcional; derivado do token)"),
+    supabase_user_id: Optional[str] = Form(None, description="ID exato gerado pelo Supabase Auth (opcional; derivado do token)"),
     legal_name: str = Form(..., description="Razão Social da empresa"),
     trade_name: Optional[str] = Form(None, description="Nome Fantasia"),
     cnpj: str = Form(..., description="CNPJ (apenas números)"),
@@ -269,6 +283,22 @@ async def oauth_register(
     proxy_doc: Optional[UploadFile] = File(None, description="PDF da Procuração"),
     db: Session = Depends(get_db)
 ):
+    # 0. Validação obrigatória do token OAuth do provedor (previne account takeover)
+    verified_identity = verify_supabase_oauth_token(provider_token)
+    verified_supabase_user_id = verified_identity["sub"]
+    verified_email = verified_identity["email"]
+
+    if email is not None and str(email).strip().lower() != verified_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="E-mail informado diverge da identidade OAuth verificada.",
+        )
+    if supabase_user_id is not None and supabase_user_id.strip() != verified_supabase_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Identificador de usuário informado diverge da identidade OAuth verificada.",
+        )
+
     # 1. Validação Matemática e Mapeamento via DTO
     try:
         onboarding_data = OnboardingCompanyDTO(
@@ -281,38 +311,71 @@ async def oauth_register(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # 2. Validações de Negócio (Duplicidade)
+    # 2. Validações de Negócio (Duplicidade e Vínculo de Identidade)
     from app.repositories.company_repository import CompanyRepository
-    if CompanyRepository.get_by_cnpj(db, onboarding_data.cnpj):
+    existing_company = CompanyRepository.get_by_cnpj_including_deleted(db, onboarding_data.cnpj)
+    if existing_company:
+        if existing_company.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CNPJ pertence a uma empresa excluída. Contate o suporte para reativação.",
+            )
         raise HTTPException(status_code=400, detail="CNPJ já cadastrado no sistema.")
 
+    user_by_id = UserRepository.get_by_id(db, verified_supabase_user_id)
+    user_by_email = UserRepository.get_by_email(db, verified_email)
+
+    if user_by_email and str(user_by_email.id) != verified_supabase_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Conflito de vínculo de identidade para este e-mail.",
+        )
+    if user_by_id and str(user_by_id.email).strip().lower() != verified_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Conflito de vínculo de identidade para este usuário.",
+        )
+
+    existing_user = user_by_id or user_by_email
+    if existing_user:
+        if not existing_user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Acesso bloqueado. Conta inativa.",
+            )
+        if str(existing_user.role) != UserRole.CLIENT.value:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Onboarding OAuth não permitido para esta conta.",
+            )
+
     existing_cpf_user = UserRepository.get_by_cpf(db, onboarding_data.responsavel_cpf)
-    if existing_cpf_user and existing_cpf_user.email != email:
+    if existing_cpf_user and str(existing_cpf_user.id) != verified_supabase_user_id:
         raise HTTPException(status_code=400, detail="CPF já vinculado a outra conta.")
 
     saved_files = []
 
     try:
         # 3. Tratamento do Usuário (Sincronização com Supabase)
-        user = UserRepository.get_by_email(db, email)
+        user = existing_user
         
         if not user:
             # Novo usuário vindo do OAuth: Gera senha inquebrável inútil e amarra o ID
             random_secure_pass = secrets.token_urlsafe(16)
             user = User(
-                id=supabase_user_id, # Amarra o nosso BD com o Supabase!
-                email=email, 
+                id=verified_supabase_user_id, # Amarra o nosso BD com o Supabase!
+                email=verified_email, 
                 password_hash=get_password_hash(random_secure_pass),
                 nome=onboarding_data.responsavel_nome,
                 role=UserRole.CLIENT.value,
                 is_active=True, 
                 cpf=onboarding_data.responsavel_cpf,
-                is_email_verified=True # O Google já verificou para nós!
+                is_email_verified=True # O provedor OAuth já verificou!
             )
             db.add(user)
             db.flush()
         else:
-            # Se o usuário já existia (ex: convidado antes do login), apenas completamos dados vitais
+            # Se o usuário já existia com o mesmo vínculo OAuth, apenas completamos dados vitais
             if not user.cpf:
                 user.cpf = onboarding_data.responsavel_cpf
             if not user.nome:
@@ -326,7 +389,7 @@ async def oauth_register(
             cnpj=onboarding_data.cnpj,
             razao_social=onboarding_data.razao_social,
             nome_fantasia=onboarding_data.nome_fantasia,
-            email_corporativo=email,
+            email_corporativo=verified_email,
             owner_id=user.id,
             responsavel_nome=onboarding_data.responsavel_nome, 
             responsavel_cpf=onboarding_data.responsavel_cpf 
@@ -405,7 +468,7 @@ async def oauth_register(
 
         # 8. Auto-Login Imediato (Gera nosso JWT interno para a sessão Frontend)
         access_token = create_access_token(
-            data={"sub": user.email, "role": user.role, "user_id": user.id},
+            data={"sub": user.email, "role": user.role, "user_id": user.id, "type": "access"},
             expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         )
 
@@ -460,7 +523,7 @@ def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db:
         raise HTTPException(status_code=403, detail="Acesso bloqueado. Conta inativa.")
 
     access_token = create_access_token(
-        data={"sub": user.email, "role": user.role, "user_id": user.id},
+        data={"sub": user.email, "role": user.role, "user_id": user.id, "type": "access"},
         expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     return {"access_token": access_token, "token_type": "bearer"}
@@ -544,9 +607,10 @@ def forgot_password(data: ForgotPasswordRequest, background_tasks: BackgroundTas
     if not user or not user.is_active:
         return success_message
 
-    reset_token = create_access_token(
-        data={"sub": user.email, "type": "password_reset"},
-        expires_delta=timedelta(minutes=settings.RESET_TOKEN_EXPIRE_MINUTES)
+    reset_token = create_password_reset_token(
+        email=str(user.email),
+        password_hash=str(user.password_hash),
+        expires_delta=timedelta(minutes=settings.RESET_TOKEN_EXPIRE_MINUTES),
     )
     
     reset_link = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
@@ -577,22 +641,36 @@ def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
         payload = jwt.decode(data.token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         email: Optional[str] = payload.get("sub")
         token_type: Optional[str] = payload.get("type")
+        token_pwd_fp: Optional[str] = payload.get("pwd_fp")
         
-        # 2. Garante que é um token de reset, e não um token de sessão interceptado
-        if email is None or token_type != "password_reset":
+        # 2. Garante que é um token de reset com fingerprint da senha atual (uso único)
+        if email is None or token_type != "password_reset" or not token_pwd_fp:
             raise credentials_exception
             
     except PyJWTError:
         raise credentials_exception
 
-    # 3. Busca o usuário
+    # 3. Busca o usuário ativo e valida que a senha não mudou desde a emissão do token
     user = UserRepository.get_by_email(db, email=email)
-    if not user:
+    if not user or not user.is_active:
         raise credentials_exception
 
-    # 4. Atualiza a senha no banco
-    user.password_hash = get_password_hash(data.new_password)  # type: ignore
+    current_hash = str(user.password_hash)
+    expected_pwd_fp = compute_password_fingerprint(current_hash)
+    if not hmac.compare_digest(str(token_pwd_fp), expected_pwd_fp):
+        raise credentials_exception
+
+    # 4. Atualiza a senha atomicamente (CAS em password_hash impede reuso concorrente)
+    new_hash = get_password_hash(data.new_password)
+    updated_rows = UserRepository.update_password_if_hash_matches(
+        db=db,
+        user_id=str(user.id),
+        expected_password_hash=current_hash,
+        new_password_hash=new_hash,
+    )
     db.commit()
+    if updated_rows != 1:
+        raise credentials_exception
 
     return {"message": "Sua senha foi redefinida com sucesso. Faça login para continuar."}
 

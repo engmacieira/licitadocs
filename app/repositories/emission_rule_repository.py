@@ -3,8 +3,9 @@ Repositório de Regras de Emissão (Diretórios).
 Isola a lógica de acesso à base de dados para a entidade EmissionRule.
 Herda de BaseRepository para garantir suporte a Soft Delete automaticamente.
 """
+from typing import Optional
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.exc import DatabaseError, IntegrityError
+from sqlalchemy.exc import DatabaseError, IntegrityError, SQLAlchemyError
 
 from app.repositories.base_repository import BaseRepository
 from app.models.emission_rule_model import EmissionRule
@@ -112,14 +113,14 @@ class EmissionRuleRepository(BaseRepository[EmissionRule]):
             raise ValueError("Erro interno ao atualizar a regra.")
             
     @classmethod
-    def delete(cls, db: Session, rule_id: str):
+    def delete(cls, db: Session, rule_id: str, actor_id: Optional[str] = None):
         try:
-            # Substituímos db.delete() pelo superpoder do cls.soft_delete()
-            success = cls.soft_delete(db, rule_id)
+            # Soft delete com commit atômico e auditoria disparada somente pós-commit
+            success = cls.soft_delete(db, rule_id, actor_id=actor_id, commit=True)
             if not success:
                 raise KeyError("Regra de emissão não encontrada.")
             return True
-        except DatabaseError:
+        except SQLAlchemyError:
             db.rollback()
             raise ValueError("Erro interno ao excluir a regra.")
 

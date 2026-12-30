@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_password_hash, verify_password
-from app.dependencies import get_current_user
+from app.dependencies import get_current_active_user, get_current_user
 from app.models.user_model import User
 from app.schemas.user_schemas import PasswordUpdateDTO, UserResponse, UserUpdate
 from app.schemas.company_schemas import CompanyWithRole 
@@ -96,16 +96,21 @@ def update_user_me_password(
         "Cruza os dados da empresa com o nível de permissão (MASTER ou VIEWER) que o utilizador tem nela."
     )
 )
-def read_my_companies(current_user: User = Depends(get_current_user)):
+def read_my_companies(current_user: User = Depends(get_current_active_user)):
     """Lista as empresas vinculadas ao utilizador logado."""
     results = []
     
     # O SQLAlchemy carrega os 'company_links' automaticamente (Lazy Loading)
     for link in current_user.company_links:
-        # Garante que só retorna as empresas em que o vínculo ainda está ativo
-        if link.is_active: 
-            company_data = link.company
-            
+        # Alinhado a verify_company_access: retorna apenas vínculos e empresas ativos e não deletados
+        company_data = link.company
+        if (
+            link.is_active
+            and link.deleted_at is None
+            and company_data is not None
+            and company_data.is_active
+            and company_data.deleted_at is None
+        ):
             # 🛡️ Missão 4: Limpeza de Retorno (Anti-Pattern ORM Fix)
             # Evita expor o estado interno do SQLAlchemy (__dict__)
             company_dict = {

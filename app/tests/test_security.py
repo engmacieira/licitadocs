@@ -156,6 +156,28 @@ def test_jwt_malformed(client):
     )
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
+def test_action_tokens_rejected_as_api_session(client, user_a):
+    """
+    Garante que tokens de ação (email_verification, password_reset) e tokens sem claim 'type'
+    não são aceitos como sessão Bearer em endpoints protegidos.
+    """
+    from app.core.security import create_password_reset_token
+
+    verify_token = create_access_token(data={"sub": user_a.email, "type": "email_verification"})
+    reset_token = create_password_reset_token(email=user_a.email, password_hash=user_a.password_hash)
+    untyped_token = jwt.encode(
+        {"sub": user_a.email, "exp": datetime.now(timezone.utc) + timedelta(minutes=15)},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    for bad_token in (verify_token, reset_token, untyped_token):
+        response = client.get(
+            "/users/me",
+            headers={"Authorization": f"Bearer {bad_token}"}
+        )
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
 # ==========================================
 # 💉 SQL INJECTION & PAYLOAD VALIDATION
 # ==========================================

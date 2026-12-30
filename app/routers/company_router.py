@@ -10,11 +10,12 @@ import secrets
 
 from app.core.database import get_db
 from app.core.security import get_password_hash
-from app.dependencies import get_current_active_user, verify_company_access, get_current_user
+from app.dependencies import get_current_active_admin, get_current_active_user, verify_company_access
 from app.models.user_model import User, UserCompanyLink, UserCompanyRole, UserRole
 
 # Repositórios
 from app.repositories.company_repository import CompanyRepository
+from app.repositories.document_repository import DocumentRepository
 from app.repositories.user_repository import UserRepository
 
 from app.schemas.company_schemas import (
@@ -40,16 +41,10 @@ router = APIRouter(prefix="/companies", tags=["Gestão de Empresas e Equipa"])
 def get_companies(
     skip: int = 0,
     limit: int = 100,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(get_current_active_admin),
     db: Session = Depends(get_db)
 ):
     """Retorna uma lista paginada de todas as empresas do sistema. Uso restrito à equipa interna."""
-    if current_user.role != UserRole.ADMIN.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, 
-            detail="Apenas administradores podem listar todas as empresas."
-        )
-
     # Usa o repositório blindado contra Soft Delete
     return CompanyRepository.get_all(db, skip=skip, limit=limit)
 
@@ -60,7 +55,7 @@ def get_companies(
 )
 def get_company_by_id(
     company_id: str = Path(..., description="ID da Empresa"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db)
 ):
     """Busca dados detalhados de uma empresa específica. Valida o acesso do utilizador."""
@@ -68,11 +63,17 @@ def get_company_by_id(
     if not company:
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
 
-    # Verificação de Segurança
-    is_owner = str(company.owner_id) == str(current_user.id)
-    if not is_owner and current_user.role != UserRole.ADMIN.value:
-         # Valida se existe vínculo ativo
-         verify_company_access(company_id, current_user, db)
+    # Verificação de Segurança (inclui bloqueio de empresa suspensa para não-admins)
+    if current_user.role != UserRole.ADMIN.value:
+        if not company.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Acesso negado: Esta empresa está suspensa ou inativa.",
+            )
+        is_owner = str(company.owner_id) == str(current_user.id)
+        if not is_owner:
+            # Valida se existe vínculo ativo com a empresa ativa
+            verify_company_access(company_id, current_user, db)
 
     return company
 
@@ -145,6 +146,13 @@ def update_onboarding_step(
     elif step == "data":
         company.is_data_completed = True
     elif step == "contract":
+        if current_user.role != UserRole.ADMIN.value and not DocumentRepository.has_signed_contract_documents(
+            db, company_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="É necessário enviar o Contrato SaaS Assinado e a Procuração Assinada antes de concluir esta etapa.",
+            )
         company.is_contract_signed = True
     else:
         raise HTTPException(status_code=400, detail="Etapa de onboarding inválida.")
@@ -158,23 +166,8 @@ def update_onboarding_step(
 # ==========================================
 
 def check_is_master(db: Session, user: User, company_id: str):
-    """Helper local para validar permissões de gestão de equipa (Respeita Soft Delete)."""
-    if user.role == UserRole.ADMIN.value:
-        return True
-    
-    link = db.query(UserCompanyLink).filter(
-        UserCompanyLink.user_id == user.id,
-        UserCompanyLink.company_id == company_id,
-        UserCompanyLink.role == UserCompanyRole.MASTER.value,
-        UserCompanyLink.is_active.is_(True),
-        UserCompanyLink.deleted_at.is_(None)
-    ).first()
-
-    if not link:
-        raise HTTPException(
-            status_code=403, 
-            detail="Apenas gestores (MASTER) ativos podem gerir a equipa."
-        )
+    """Helper local para validar permissões de gestão de equipa (respeita suspensão e Soft Delete)."""
+    verify_company_access(company_id, user, db, required_role=UserCompanyRole.MASTER.value)
     return True
 
 @router.get(

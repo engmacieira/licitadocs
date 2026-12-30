@@ -53,6 +53,30 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * `requirements.txt` e `pytest.ini` (consolidados em `pyproject.toml` e `uv.lock`).
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
+### Segurança
+* **Onda 5 P3 — Hardening: Autoescape E-mail, Open Redirect, Sentry PII e WhatsApp HTTPS (`#121`):**
+  * `app/services/email_service.py`: habilitado `autoescape=select_autoescape(["html", "xml"])` no `jinja2.Environment`, neutralizando injeção HTML via `company_name` nos alertas administrativos.
+  * `PaymentSuccessOrchestrator.tsx` e `PaymentSuccess.tsx`: removida leitura de `receipt_url` da query string (usando apenas `latest_receipt_url` retornado pelo backend autenticado) e adicionada validação estrita `https:` + whitelist de origens Stripe (`getSafeReceiptUrl`).
+  * `app/core/sentry.py`: `include_local_variables=False` em `sentry_sdk.init` e sanitização de `frame["vars"]` em `sanitize_sentry_event` para evitar vazamento de CPF/CNPJ.
+  * `app/services/whatsapp_service.py` e `app/core/startup_checks.py`: validação unificada via `Settings` resolvido e bloqueio de URLs remotas sem HTTPS no adapter antes do envio de credenciais.
+* **Onda 4 P2 — Persistência de Soft-Delete e Atribuição de Auditoria (`#120`):**
+  * `CompanyRepository.delete` e `EmissionRuleRepository.delete` agora efetivam `db.commit()` (com rollback em falhas) via `BaseRepository.soft_delete(..., commit=True)` antes de retornar sucesso e só disparam eventos de auditoria após o commit confirmado.
+  * `DELETE /admin/companies/{company_id}` e `DELETE /emission-rules/{rule_id}` propagam explicitamente `actor_id=str(current_admin.id)` para a auditoria, evitando perda de atribuição de `AuditLog.user_id` entre worker threads síncronas do FastAPI.
+* **Onda 3 P2 — Integridade de Onboarding e Aprovação de Documentos (`#119`):**
+  * `PATCH /companies/{company_id}/onboarding-step?step=contract` agora exige verificação server-side de que `Contrato SaaS Assinado` e `Procuração Assinada` (com anexos físicos válidos) foram enviados pela empresa (preservando override de `ADMIN`), mantendo `step=payment` bloqueado para clientes.
+  * `POST /documents/upload` agora força `is_client_upload=True` e status inicial pendente para não-admins, rejeitando com `403` tentativas de clientes de enviar `is_client_upload=false` ou sobrescrever `status`.
+* **Onda 2 P1 — Multi-Tenancy, RBAC (`VIEWER`/`MASTER`) e Suspensão de Empresas (`#118`):**
+  * `verify_company_access` e `get_active_company_ids_for_user` (`app/dependencies.py`) agora validam `Company.is_active == True` e `Company.deleted_at IS NULL` para não-admins, bloqueando acesso de empresas suspensas em perfil, equipe, documentos, dashboard e fila de emissão (preservando acesso administrativo).
+  * `POST /documents/upload`, `DELETE /documents/{item_id}` e `POST /emission-rules/{rule_id}/requests` agora exigem `required_role=UserCompanyRole.MASTER.value`, bloqueando mutações por membros `VIEWER`.
+  * `GET /companies/` e `GET /companies/{company_id}` passaram a exigir usuário/admin ativo (`get_current_active_admin` / `get_current_active_user`).
+  * `POST /ai/chat` e `GET /emission-rules/resolve` agora validam acesso via `verify_company_access`, fechando acesso por vínculos revogados e IDOR de localização.
+  * `PATCH /messages/{message_id}/read` agora valida o papel do destinatário via `MessageRepository.can_user_mark_message_as_read`, impedindo remetentes de forjar confirmação de leitura.
+* **Onda 1 P0 — Autenticação, OAuth e Vazamento de Tokens (`#117`):**
+  * `POST /auth/oauth-register` agora exige e valida token Bearer do provedor OAuth (`audience="authenticated"`), deriva `sub` e `email` exclusivamente do token verificado e bloqueia conflitos de identidade, contas inativas ou contas administrativas.
+  * Fallback JWT em `app/dependencies.py` passa a exigir `type == "access"`, rejeitando tokens de `email_verification`, `password_reset` ou sem `type` como sessão Bearer.
+  * Tokens de recuperação de senha (`POST /auth/reset-password`) agora usam fingerprint HMAC do `password_hash` atual e atualização condicional atômica, tornando-os de uso único e invalidados após qualquer troca de senha (`PATCH /users/me/password`).
+  * `PostHogPageView.tsx` e `frontend/src/lib/posthog.ts` sanitizam URLs (`origin + pathname`) via `sanitizeUrlForAnalytics` e `before_send` em todos os eventos (inclusive `$pageleave`), impedindo vazamento de `?token=...` para analytics.
+
 ---
 
 ## [2.1.0] - 2026-11-21

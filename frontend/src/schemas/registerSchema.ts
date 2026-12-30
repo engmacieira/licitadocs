@@ -11,12 +11,7 @@ const PATTERNS = {
     CPF: /^\d{3}\.\d{3}\.\d{3}-\d{2}$|^\d{11}$/
 };
 
-/**
- * Esquema de validação Zod para o formulário de Registo (Onboarding).
- * Aplica regras estritas de formato para CNPJ/CPF, tamanho mínimo de strings,
- * normalização de e-mail e confirmação de senha.
- */
-export const registerSchema = z.object({
+const baseRegisterSchema = z.object({
     // --- Dados da Empresa ---
     cnpj: z.string()
         .trim()
@@ -46,16 +41,31 @@ export const registerSchema = z.object({
         .trim()
         .email("Digite um e-mail válido")
         .toLowerCase(), // UX: E-mail sempre minúsculo para evitar conflitos no backend
+});
 
+/**
+ * Esquema de validação Zod para o formulário de Registo (Onboarding tradicional).
+ * Aplica regras estritas de formato para CNPJ/CPF, tamanho mínimo de strings,
+ * normalização de e-mail e confirmação de senha.
+ */
+export const registerSchema = baseRegisterSchema.extend({
     password: z.string()
         .min(6, "A senha deve ter no mínimo 6 caracteres"),
 
     confirmPassword: z.string(),
-
 }).refine((data) => data.password === data.confirmPassword, {
     // Regra customizada: Valida se as duas senhas coincidem
     message: "As senhas não conferem",
     path: ["confirmPassword"],
+});
+
+/**
+ * Esquema de validação Zod para o fluxo de Registo via OAuth (Google/Microsoft),
+ * dispensando os campos de senha que não são coletados no passo 3.
+ */
+export const oauthRegisterSchema = baseRegisterSchema.extend({
+    password: z.string().optional(),
+    confirmPassword: z.string().optional(),
 });
 
 /**

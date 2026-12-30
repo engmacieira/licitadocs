@@ -2,6 +2,50 @@ import posthog from 'posthog-js';
 
 export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 
+const URL_PROPERTY_KEYS = [
+  '$current_url',
+  '$referrer',
+  '$initial_current_url',
+  '$initial_referrer',
+  '$session_entry_url',
+  '$session_entry_referrer',
+] as const;
+
+/**
+ * Remove query string e fragmento (hash) de URLs antes de enviá-las para analytics,
+ * impedindo o vazamento de tokens de recuperação de senha ou verificação de e-mail.
+ */
+export function sanitizeUrlForAnalytics(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return trimmed.split(/[?#]/, 1)[0];
+  }
+}
+
+function sanitizeEventProperties(
+  properties?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (!properties) {
+    return properties;
+  }
+
+  const sanitized: Record<string, unknown> = { ...properties };
+  for (const key of URL_PROPERTY_KEYS) {
+    const value = sanitized[key];
+    if (typeof value === 'string') {
+      sanitized[key] = sanitizeUrlForAnalytics(value);
+    }
+  }
+  return sanitized;
+}
+
 export interface PostHogEnvConfig {
   MODE?: string;
   PROD?: boolean;
@@ -57,6 +101,26 @@ export function initPostHog(env: PostHogEnvConfig = import.meta.env): boolean {
     },
     mask_all_text: true,
     mask_all_element_attributes: true,
+    before_send: (event) => {
+      if (!event) {
+        return event;
+      }
+      if (event.properties) {
+        event.properties = sanitizeEventProperties(event.properties) ?? event.properties;
+      }
+      const personEvent = event as typeof event & {
+        $set?: Record<string, unknown>;
+        $set_once?: Record<string, unknown>;
+      };
+      if (personEvent.$set) {
+        personEvent.$set = sanitizeEventProperties(personEvent.$set) ?? personEvent.$set;
+      }
+      if (personEvent.$set_once) {
+        personEvent.$set_once =
+          sanitizeEventProperties(personEvent.$set_once) ?? personEvent.$set_once;
+      }
+      return event;
+    },
   });
 
   isInitialized = true;
@@ -71,7 +135,7 @@ export function trackEvent(
     return;
   }
 
-  posthog.capture(eventName, properties);
+  posthog.capture(eventName, sanitizeEventProperties(properties));
 }
 
 export function identifyUser(

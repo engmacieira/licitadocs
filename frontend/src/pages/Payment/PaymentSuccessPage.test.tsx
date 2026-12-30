@@ -71,16 +71,17 @@ describe('PaymentSuccessPage', () => {
         expect(screen.getByText(/Referência: licita-123/i)).toBeInTheDocument();
     });
 
-    it('deve exibir confirmação e link para comprovante quando is_payment_active for true', async () => {
+    it('deve exibir confirmação e link para comprovante vindo do backend autenticado (ignorando query string)', async () => {
         vi.mocked(paymentService.getStatus).mockResolvedValueOnce({
             company_id: 'comp-123',
             is_payment_active: true,
             subscription_status: 'active',
             subscription_plan: 'PRO',
+            latest_receipt_url: 'https://pay.stripe.com/receipts/1',
         });
 
         renderSuccessPage(
-            '/payment/success?order_nsu=licita-123&receipt_url=https://pay.stripe.com/receipts/1'
+            '/payment/success?order_nsu=licita-123&receipt_url=https://evil.example/phish'
         );
 
         await waitFor(() => {
@@ -94,6 +95,26 @@ describe('PaymentSuccessPage', () => {
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: /Ir para o Dashboard/i }));
         expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('não deve exibir botão de comprovante quando backend retorna latest_receipt_url nulo mesmo com receipt_url permitido na query string', async () => {
+        vi.mocked(paymentService.getStatus).mockResolvedValueOnce({
+            company_id: 'comp-123',
+            is_payment_active: true,
+            subscription_status: 'active',
+            subscription_plan: 'PRO',
+            latest_receipt_url: null,
+        });
+
+        renderSuccessPage(
+            '/payment/success?order_nsu=licita-123&receipt_url=https://pay.stripe.com/receipts/query'
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('Tudo Pronto!')).toBeInTheDocument();
+        });
+
+        expect(screen.queryByRole('link', { name: /Ver Comprovante/i })).not.toBeInTheDocument();
     });
 
     it('deve exibir estado pendente com botão "Verificar novamente" quando is_payment_active for false', async () => {

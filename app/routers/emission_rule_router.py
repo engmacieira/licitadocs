@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
-from app.models.user_model import User, UserRole
+from app.models.user_model import User, UserCompanyRole, UserRole
 from app.repositories.emission_rule_repository import EmissionRuleRepository
 from app.repositories.emission_request_repository import EmissionRequestRepository
 from app.schemas.emission_rule_schemas import EmissionRuleCreate, EmissionRuleUpdate, EmissionRuleResponse
@@ -80,6 +80,8 @@ def resolve_emission_link(
     com o endereço cadastrado da Empresa (Nacional, Estadual ou Municipal).
     Retorna 'null' se não houver regra aplicável.
     """
+    # Blindagem IDOR: valida acesso do usuário à empresa alvo antes de consultar localização
+    verify_company_access(company_id, current_user, db)
     return EmissionRuleRepository.resolve_rule_for_company(db, document_type_id, company_id)
 
 @router.get(
@@ -138,9 +140,9 @@ def delete_emission_rule(
     Remove uma regra de emissão do sistema (Aplica Soft Delete via Repositório).
     REQUER: Perfil de Administrador.
     """
-    # O Repositório encarrega-se do Soft Delete e lança 404 se não existir
+    # O Repositório encarrega-se do Soft Delete com commit e lança KeyError se não existir
     try:
-        EmissionRuleRepository.delete(db, rule_id)
+        EmissionRuleRepository.delete(db, rule_id, actor_id=str(current_admin.id))
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
@@ -180,8 +182,13 @@ def create_emission_request(
     current_user: User = Depends(get_current_active_user)
 ):
     """Regista um novo disparo de pedido (e.g. email enviado) no histórico da fila de trabalho."""
-    # Blindagem IDOR
-    verify_company_access(payload.company_id, current_user, db)
+    # Blindagem IDOR + RBAC: apenas MASTER da empresa (ou ADMIN) pode criar pedidos de emissão
+    verify_company_access(
+        payload.company_id,
+        current_user,
+        db,
+        required_role=UserCompanyRole.MASTER.value,
+    )
     return EmissionRequestRepository.create(db, rule_id, current_user.id, payload)
 
 @router.patch(
