@@ -7,7 +7,12 @@ from sqlalchemy.orm import Session
 from typing import Optional
 
 from app.core.database import get_db
-from app.dependencies import get_current_active_admin, get_current_active_user
+from app.dependencies import (
+    get_active_company_ids_for_user,
+    get_current_active_admin,
+    get_current_active_user,
+    verify_company_access,
+)
 from app.models.user_model import User
 from app.models.company_model import Company
 from app.models.document_model import Document
@@ -77,26 +82,22 @@ def get_client_dashboard_stats(
     Unifica documentos manuais e certidões automáticas de forma transparente.
     """
     
-    # 1. Determina qual empresa usar e valida acesso
+    # 1. Determina qual empresa usar e valida acesso (respeita suspensão e soft delete)
     target_company_id = company_id
     
     if not target_company_id:
-        # Fallback para a primeira empresa ativa do utilizador
-        active_links = [link for link in current_user.company_links if link.is_active]
-        if not active_links:
-             return {
+        active_company_ids = get_active_company_ids_for_user(db, current_user)
+        if not active_company_ids:
+            return {
                 "company_name": "Sem Empresa",
                 "total_docs": 0,
                 "docs_valid": 0,
                 "docs_expired": 0,
                 "recent_docs": []
             }
-        target_company_id = active_links[0].company_id
+        target_company_id = active_company_ids[0]
     else:
-        # Segurança: Verifica se tem acesso real a esta empresa
-        has_access = any(link.company_id == target_company_id and link.is_active for link in current_user.company_links)
-        if not has_access:
-            raise HTTPException(status_code=403, detail="Acesso negado aos dados desta empresa.")
+        verify_company_access(target_company_id, current_user, db)
 
     # 2. Busca dados da Empresa (usando Soft Delete check)
     company = CompanyRepository.get_by_id(db, target_company_id)

@@ -54,6 +54,12 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
 ### Segurança
+* **Onda 2 P1 — Multi-Tenancy, RBAC (`VIEWER`/`MASTER`) e Suspensão de Empresas (`#118`):**
+  * `verify_company_access` e `get_active_company_ids_for_user` (`app/dependencies.py`) agora validam `Company.is_active == True` e `Company.deleted_at IS NULL` para não-admins, bloqueando acesso de empresas suspensas em perfil, equipe, documentos, dashboard e fila de emissão (preservando acesso administrativo).
+  * `POST /documents/upload`, `DELETE /documents/{item_id}` e `POST /emission-rules/{rule_id}/requests` agora exigem `required_role=UserCompanyRole.MASTER.value`, bloqueando mutações por membros `VIEWER`.
+  * `GET /companies/` e `GET /companies/{company_id}` passaram a exigir usuário/admin ativo (`get_current_active_admin` / `get_current_active_user`).
+  * `POST /ai/chat` e `GET /emission-rules/resolve` agora validam acesso via `verify_company_access`, fechando acesso por vínculos revogados e IDOR de localização.
+  * `PATCH /messages/{message_id}/read` agora valida o papel do destinatário via `MessageRepository.can_user_mark_message_as_read`, impedindo remetentes de forjar confirmação de leitura.
 * **Onda 1 P0 — Autenticação, OAuth e Vazamento de Tokens (`#117`):**
   * `POST /auth/oauth-register` agora exige e valida token Bearer do provedor OAuth (`audience="authenticated"`), deriva `sub` e `email` exclusivamente do token verificado e bloqueia conflitos de identidade, contas inativas ou contas administrativas.
   * Fallback JWT em `app/dependencies.py` passa a exigir `type == "access"`, rejeitando tokens de `email_verification`, `password_reset` ou sem `type` como sessão Bearer.
