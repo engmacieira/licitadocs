@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Session } from '@supabase/supabase-js';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { authService } from '../../../services/authService';
 import { supabase } from '../../../services/supabase';
-import { registerSchema } from '../../../schemas/registerSchema';
+import { oauthRegisterSchema, registerSchema } from '../../../schemas/registerSchema';
 import type { RegisterFormData } from '../../../schemas/registerSchema';
 import { getApiErrorCode, getApiErrorDetail, getApiErrorStatus } from '../../../utils/apiError';
 
@@ -28,6 +28,7 @@ export function useRegisterWizard() {
     const [step, setStep] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
     const [oauthSession, setOauthSession] = useState<Session | null>(null);
+    const oauthSessionRef = useRef<Session | null>(null);
 
     // --- ESTADOS DE FICHEIROS ---
     const [files, setFiles] = useState({
@@ -37,8 +38,17 @@ export function useRegisterWizard() {
         proxyDoc: null as File | null,
     });
 
+    const dynamicResolver: Resolver<RegisterFormData> = (values, context, options) => {
+        const activeResolver = (
+            oauthSessionRef.current
+                ? zodResolver(oauthRegisterSchema)
+                : zodResolver(registerSchema)
+        ) as Resolver<RegisterFormData>;
+        return activeResolver(values, context, options);
+    };
+
     const formMethods = useForm<RegisterFormData>({
-        resolver: zodResolver(registerSchema),
+        resolver: dynamicResolver,
         mode: 'onChange'
     });
 
@@ -46,6 +56,7 @@ export function useRegisterWizard() {
     useEffect(() => {
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session) {
+                oauthSessionRef.current = session;
                 setOauthSession(session);
                 // Preenche o formulário silenciosamente com o e-mail do provedor
                 formMethods.setValue('email', session.user.email || '', { shouldValidate: true });
@@ -121,11 +132,26 @@ export function useRegisterWizard() {
 
             // BIFURCAÇÃO DA INTELIGÊNCIA: OAuth vs Tradicional
             if (oauthSession) {
-                formData.append('email', oauthSession.user.email ?? '');
-                formData.append('supabase_user_id', oauthSession.user.id);
+                const { data: { session: latestSession } } = await supabase.auth.getSession();
+                if (latestSession && latestSession.user.id !== oauthSession.user.id) {
+                    toast.error("Sessão OAuth alterada.", {
+                        description: "A conta autenticada mudou durante o cadastro. Recarregue a página e tente novamente.",
+                    });
+                    return;
+                }
+                const providerAccessToken = latestSession?.access_token ?? oauthSession.access_token;
+                if (!providerAccessToken) {
+                    toast.error("Sessão OAuth expirada.", {
+                        description: "Faça login novamente com sua conta Google/Microsoft para concluir o cadastro.",
+                    });
+                    return;
+                }
+
+                formData.append('email', latestSession?.user.email ?? oauthSession.user.email ?? '');
+                formData.append('supabase_user_id', latestSession?.user.id ?? oauthSession.user.id);
                 
-                // Envia para a nova rota que não pede senha
-                const response = await authService.oauthRegister(formData);
+                // Envia para a rota OAuth autenticada com o Bearer token do Supabase
+                const response = await authService.oauthRegister(formData, providerAccessToken);
                 localStorage.setItem('@LicitaDoc:token', response.access_token);
                 await reloadContext();
             } else {

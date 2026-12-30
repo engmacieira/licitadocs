@@ -378,3 +378,174 @@ async def test_register_strict_file_validation(client, db_session):
     response_size = client.post("/auth/register", data=payload, files=files_large)
     assert response_size.status_code == 413
     assert "muito grande" in response_size.json()["detail"]
+
+
+def _make_supabase_oauth_jwt(sub: str, email: str) -> str:
+    from datetime import datetime, timedelta, timezone
+    import jwt
+    from app.core.config import settings
+
+    secret = settings.SUPABASE_JWT_SECRET or settings.SECRET_KEY
+    payload = {
+        "sub": sub,
+        "email": email,
+        "aud": "authenticated",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=15),
+    }
+    return jwt.encode(payload, secret, algorithm=settings.ALGORITHM)
+
+
+@pytest.mark.asyncio
+async def test_oauth_register_requires_verified_provider_token(client, db_session, monkeypatch):
+    """Valida que /auth/oauth-register exige token Bearer do provedor OAuth."""
+    import io
+    from app.core.security import create_access_token
+
+    async def fake_save(f, d): return (f"/tmp/fake_{f.filename}", 1024)
+    monkeypatch.setattr("app.routers.auth_router.save_upload_file", fake_save)
+
+    payload = {
+        "email": "victim@example.com",
+        "supabase_user_id": "11111111-1111-1111-1111-111111111111",
+        "legal_name": "Impersonation LTDA",
+        "cnpj": generate_valid_cnpj(),
+        "responsible_name": "Attacker",
+        "cpf": generate_valid_cpf(),
+    }
+    files = {
+        "social_contract": ("contract.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "cnpj_card": ("cnpj.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "responsible_doc": ("id.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+    }
+
+    # 1. Sem header Authorization -> 401
+    resp_no_auth = client.post("/auth/oauth-register", data=payload, files=files)
+    assert resp_no_auth.status_code == status.HTTP_401_UNAUTHORIZED
+
+    # 2. Token interno comum (sem audience="authenticated") -> 401
+    internal_token = create_access_token(data={"sub": "victim@example.com"})
+    files_2 = {
+        "social_contract": ("contract.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "cnpj_card": ("cnpj.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "responsible_doc": ("id.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+    }
+    resp_internal = client.post(
+        "/auth/oauth-register",
+        data=payload,
+        files=files_2,
+        headers={"Authorization": f"Bearer {internal_token}"},
+    )
+    assert resp_internal.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_oauth_register_blocks_admin_impersonation_and_identity_mismatch(client, db_session, monkeypatch):
+    """Impede account takeover de conta existente (inclusive ADMIN) via /auth/oauth-register."""
+    import io
+    import uuid
+    from app.models.user_model import UserRole
+
+    async def fake_save(f, d): return (f"/tmp/fake_{f.filename}", 1024)
+    monkeypatch.setattr("app.routers.auth_router.save_upload_file", fake_save)
+
+    admin_id = str(uuid.uuid4())
+    admin_email = f"admin_oauth_{os.urandom(4).hex()}@example.com"
+    admin_user = User(
+        id=admin_id,
+        email=admin_email,
+        password_hash=get_password_hash("AdminPass123!"),
+        role=UserRole.ADMIN.value,
+        is_active=True,
+        cpf=generate_valid_cpf(),
+    )
+    db_session.add(admin_user)
+    db_session.commit()
+
+    def make_files():
+        return {
+            "social_contract": ("contract.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+            "cnpj_card": ("cnpj.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+            "responsible_doc": ("id.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        }
+
+    # 1. Atacante autenticado com outro e-mail tenta informar e-mail do admin no form -> 403
+    attacker_token = _make_supabase_oauth_jwt(str(uuid.uuid4()), "attacker@example.com")
+    resp_mismatch = client.post(
+        "/auth/oauth-register",
+        data={
+            "email": admin_email,
+            "legal_name": "Fake Admin Co",
+            "cnpj": generate_valid_cnpj(),
+            "responsible_name": "Attacker",
+            "cpf": generate_valid_cpf(),
+        },
+        files=make_files(),
+        headers={"Authorization": f"Bearer {attacker_token}"},
+    )
+    assert resp_mismatch.status_code == status.HTTP_403_FORBIDDEN
+
+    # 2. Token OAuth com e-mail do admin mas sub diferente -> 403 (conflito de vínculo)
+    conflict_token = _make_supabase_oauth_jwt(str(uuid.uuid4()), admin_email)
+    resp_conflict = client.post(
+        "/auth/oauth-register",
+        data={
+            "legal_name": "Fake Admin Co 2",
+            "cnpj": generate_valid_cnpj(),
+            "responsible_name": "Attacker",
+            "cpf": generate_valid_cpf(),
+        },
+        files=make_files(),
+        headers={"Authorization": f"Bearer {conflict_token}"},
+    )
+    assert resp_conflict.status_code == status.HTTP_403_FORBIDDEN
+
+    # 3. Mesmo com sub + email batendo, conta ADMIN não pode fazer onboarding OAuth -> 403
+    admin_oauth_token = _make_supabase_oauth_jwt(admin_id, admin_email)
+    resp_admin = client.post(
+        "/auth/oauth-register",
+        data={
+            "legal_name": "Admin Co",
+            "cnpj": generate_valid_cnpj(),
+            "responsible_name": "Admin",
+            "cpf": generate_valid_cpf(),
+        },
+        files=make_files(),
+        headers={"Authorization": f"Bearer {admin_oauth_token}"},
+    )
+    assert resp_admin.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.asyncio
+async def test_oauth_register_success_with_verified_supabase_token(client, db_session, monkeypatch, mock_email_service):
+    """Happy path: novo usuário OAuth com token Supabase verificado cria conta e empresa."""
+    import io
+    import uuid
+
+    async def fake_save(f, d): return (f"/tmp/fake_{f.filename}", 1024)
+    monkeypatch.setattr("app.routers.auth_router.save_upload_file", fake_save)
+
+    sub = str(uuid.uuid4())
+    email = f"oauth_ok_{os.urandom(4).hex()}@example.com"
+    provider_token = _make_supabase_oauth_jwt(sub, email)
+
+    files = {
+        "social_contract": ("contract.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "cnpj_card": ("cnpj.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+        "responsible_doc": ("id.pdf", io.BytesIO(b"%PDF-1.4\ncontent"), "application/pdf"),
+    }
+    response = client.post(
+        "/auth/oauth-register",
+        data={
+            "legal_name": "OAuth Valid LTDA",
+            "cnpj": generate_valid_cnpj(),
+            "responsible_name": "OAuth Owner",
+            "cpf": generate_valid_cpf(),
+        },
+        files=files,
+        headers={"Authorization": f"Bearer {provider_token}"},
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    body = response.json()
+    assert body["user"]["id"] == sub
+    assert body["user"]["email"] == email
+    assert "access_token" in body

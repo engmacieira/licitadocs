@@ -59,3 +59,26 @@ class UserRepository(BaseRepository[User]):
     @classmethod
     def get_by_id(cls, db: Session, user_id: str) -> Optional[User]:
         return super().get_by_id(db, user_id)
+
+    @classmethod
+    def update_password_if_hash_matches(
+        cls,
+        db: Session,
+        user_id: str,
+        expected_password_hash: str,
+        new_password_hash: str,
+    ) -> int:
+        """
+        Atualiza `password_hash` atomicamente (CAS) apenas se o hash atual ainda
+        corresponder ao esperado e o usuário não estiver excluído logicamente.
+        Retorna a quantidade de linhas atualizadas.
+        """
+        return (
+            db.query(cls.model)
+            .filter(
+                cls.model.id == user_id,
+                cls.model.password_hash == expected_password_hash,
+                cls.model.deleted_at.is_(None),
+            )
+            .update({"password_hash": new_password_hash}, synchronize_session="fetch")
+        )

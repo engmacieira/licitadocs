@@ -47,10 +47,10 @@ def test_recover_email_document_not_found(client, db_session, mock_email_service
 
 def test_reset_password_success(client, db_session, test_user):
     """
-    Testa o reset de senha com um token válido gerado.
+    Testa o reset de senha com um token válido gerado e garante uso único (não reutilizável).
     """
-    from app.core.security import create_access_token
-    token = create_access_token(data={"sub": test_user.email, "type": "password_reset"})
+    from app.core.security import create_password_reset_token
+    token = create_password_reset_token(email=test_user.email, password_hash=test_user.password_hash)
 
     response = client.post("/auth/reset-password", json={
         "token": token,
@@ -58,9 +58,55 @@ def test_reset_password_success(client, db_session, test_user):
     })
 
     assert response.status_code == 200
-    # Verificar se a senha foi realmente atualizada (testando um login com ela)
-    # ou testando o retorno
     assert "message" in response.json()
+
+    # Reutilização do mesmo token deve ser rejeitada (401)
+    replay_response = client.post("/auth/reset-password", json={
+        "token": token,
+        "new_password": "AnotherPassword456!"
+    })
+    assert replay_response.status_code == 401
+
+
+def test_reset_password_invalidated_after_ordinary_password_change(client, db_session, test_user):
+    """
+    Garante que trocar a senha via PATCH /users/me/password invalida tokens de reset pendentes.
+    """
+    from app.core.security import create_access_token, create_password_reset_token
+
+    reset_token = create_password_reset_token(
+        email=test_user.email,
+        password_hash=test_user.password_hash,
+    )
+    access_token = create_access_token(data={"sub": test_user.email, "role": test_user.role, "user_id": test_user.id})
+
+    change_resp = client.patch(
+        "/users/me/password",
+        json={"current_password": "password123", "new_password": "ChangedViaProfile123!"},
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert change_resp.status_code == 200
+
+    # O token de reset emitido antes da troca de senha deve falhar
+    reset_resp = client.post("/auth/reset-password", json={
+        "token": reset_token,
+        "new_password": "AttackerPassword789!",
+    })
+    assert reset_resp.status_code == 401
+
+
+def test_reset_password_rejects_token_without_password_fingerprint(client, db_session, test_user):
+    """
+    Tokens de reset sem pwd_fp não devem ser aceitos.
+    """
+    from app.core.security import create_access_token
+    legacy_reset_token = create_access_token(data={"sub": test_user.email, "type": "password_reset"})
+
+    response = client.post("/auth/reset-password", json={
+        "token": legacy_reset_token,
+        "new_password": "NewSecurePassword123!"
+    })
+    assert response.status_code == 401
 
 
 def test_reset_password_invalid_token(client, db_session):
