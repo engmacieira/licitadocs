@@ -99,11 +99,17 @@ class BaseRepository(Generic[ModelType]):
         return db_obj
 
     @classmethod
-    def soft_delete(cls, db: Session, id: Any) -> Any:
+    def soft_delete(
+        cls,
+        db: Session,
+        id: Any,
+        actor_id: Optional[str] = None,
+        commit: bool = False,
+    ) -> Any:
         """
         Executa a exclusão lógica (Soft Delete) marcando a data e hora atual (UTC Aware).
         Retorna o objeto modificado ou None se não encontrado.
-        A responsabilidade do commit() é da camada superior (Unit of Work).
+        Quando `commit=True`, efetiva a transação antes de disparar o log de auditoria.
         """
         obj = cls.get_by_id(db, id)
         if not obj:
@@ -116,11 +122,15 @@ class BaseRepository(Generic[ModelType]):
         else:
             db.delete(obj) # Fallback para tabelas sem Soft Delete
 
-        db.flush() # Sincroniza o estado com a sessão sem efetivar a transação
+        db.flush() # Sincroniza o estado com a sessão
 
         new_data = cls._extract_model_dict(obj)
         entity_id = str(getattr(obj, 'id', id))
-        cls._trigger_audit("DELETE", entity_id, old_data, new_data)
+
+        if commit:
+            db.commit()
+
+        cls._trigger_audit("DELETE", entity_id, old_data, new_data, actor_id=actor_id)
 
         return obj
 
@@ -146,10 +156,17 @@ class BaseRepository(Generic[ModelType]):
             return {}
 
     @classmethod
-    def _trigger_audit(cls, action: str, entity_id: str, old_data: dict, new_data: dict):
+    def _trigger_audit(
+        cls,
+        action: str,
+        entity_id: str,
+        old_data: dict,
+        new_data: dict,
+        actor_id: Optional[str] = None,
+    ):
         """Envia log de auditoria via worker thread limpa do event loop ASGI para não bloquear a requisição HTTP."""
         req_id = request_id_var.get()
-        user_id = user_id_var.get()
+        user_id = actor_id if actor_id is not None else user_id_var.get()
         entity_name = cls.model.__name__
 
         try:

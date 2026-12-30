@@ -109,7 +109,10 @@ def delete_company(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_role([UserRole.ADMIN.value]))
 ):
-    success = CompanyRepository.delete(db, company_id)
+    try:
+        success = CompanyRepository.delete(db, company_id, actor_id=str(current_admin.id))
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     if not success:
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
     return None

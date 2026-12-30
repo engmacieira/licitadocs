@@ -140,9 +140,9 @@ def delete_emission_rule(
     Remove uma regra de emissão do sistema (Aplica Soft Delete via Repositório).
     REQUER: Perfil de Administrador.
     """
-    # O Repositório encarrega-se do Soft Delete e lança 404 se não existir
+    # O Repositório encarrega-se do Soft Delete com commit e lança KeyError se não existir
     try:
-        EmissionRuleRepository.delete(db, rule_id)
+        EmissionRuleRepository.delete(db, rule_id, actor_id=str(current_admin.id))
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:

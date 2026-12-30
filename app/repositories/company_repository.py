@@ -73,15 +73,15 @@ class CompanyRepository(BaseRepository[Company]):
             raise ValueError(f"Erro ao atualizar empresa: {str(e)}")
 
     @classmethod
-    def delete(cls, db: Session, company_id: str) -> bool:
+    def delete(cls, db: Session, company_id: str, actor_id: Optional[str] = None) -> bool:
         """
-        Remove uma empresa (Agora via Soft Delete).
+        Remove uma empresa via Soft Delete, commitando a transação antes da auditoria.
         Retorna True se sucesso, False se não encontrada.
         """
-        # Capturamos a resposta da classe base
-        deleted_company = cls.soft_delete(db, company_id)
-        
-        # Se o objeto foi retornado, o soft delete ocorreu com sucesso (True).
-        # Se retornou None, a empresa não foi encontrada (False).
-        return deleted_company is not None
+        try:
+            deleted_company = cls.soft_delete(db, company_id, actor_id=actor_id, commit=True)
+            return deleted_company is not None
+        except SQLAlchemyError as e:
+            db.rollback()
+            raise ValueError(f"Erro ao remover empresa: {str(e)}")
         
