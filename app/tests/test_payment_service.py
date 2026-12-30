@@ -309,3 +309,117 @@ def test_async_payment_failed_preserves_active_paid_session(db_session, test_com
     )
     assert failed_ev is not None
     assert failed_ev.status == "failed"
+
+
+def test_webhook_rollback_on_company_update_failure_allows_retry(db_session, test_company):
+    paid_event = {
+        "id": "evt_atomic_001",
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "id": "cs_atomic_001",
+                "object": "checkout.session",
+                "payment_status": "paid",
+                "customer": "cus_atomic_001",
+                "payment_intent": "pi_atomic_001",
+                "client_reference_id": test_company.id,
+                "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+                "metadata": {"company_id": test_company.id, "plan": "PRO", "billing_cycle": "annual"},
+            }
+        },
+    }
+
+    # Primeira entrega falha ao atualizar a empresa -> deve reverter também o PaymentEvent
+    with patch(
+        "app.repositories.payment_repository.PaymentRepository.update_company_subscription",
+        side_effect=ValueError("Simulated DB failure"),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            PaymentService.process_stripe_webhook(db_session, paid_event, b"{}")
+        assert exc.value.status_code == 500
+
+    assert (
+        db_session.query(PaymentEvent)
+        .filter(PaymentEvent.idempotency_key == "stripe:evt_atomic_001")
+        .count()
+        == 0
+    )
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is False
+
+    # Reentrega do mesmo evento pela Stripe agora processa e ativa a empresa normalmente
+    retry_res = PaymentService.process_stripe_webhook(db_session, paid_event, b"{}")
+    assert retry_res["status"] == "processed"
+    assert retry_res["idempotent"] is False
+    assert retry_res["is_payment_active"] is True
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is True
+
+
+def test_refund_of_duplicate_charge_keeps_company_active_until_all_refunded(db_session, test_company):
+    # Dois pagamentos confirmados para a mesma empresa (cobrança duplicada acidental)
+    for idx in (1, 2):
+        ev = {
+            "id": f"evt_dup_paid_{idx}",
+            "type": "checkout.session.completed",
+            "data": {
+                "object": {
+                    "id": f"cs_dup_{idx}",
+                    "object": "checkout.session",
+                    "payment_status": "paid",
+                    "customer": "cus_dup_001",
+                    "payment_intent": f"pi_dup_{idx}",
+                    "client_reference_id": test_company.id,
+                    "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                    "currency": "brl",
+                    "metadata": {"company_id": test_company.id, "plan": "PRO", "billing_cycle": "annual"},
+                }
+            },
+        }
+        PaymentService.process_stripe_webhook(db_session, ev, b"{}")
+
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is True
+
+    # Reembolso apenas da cobrança duplicada (pi_dup_2) -> pi_dup_1 ainda cobre a vigência!
+    refund_dup = {
+        "id": "evt_dup_refund_2",
+        "type": "charge.refunded",
+        "data": {
+            "object": {
+                "id": "ch_dup_2",
+                "object": "charge",
+                "customer": "cus_dup_001",
+                "payment_intent": "pi_dup_2",
+                "amount": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+            }
+        },
+    }
+    res_keep = PaymentService.process_stripe_webhook(db_session, refund_dup, b"{}")
+    assert res_keep["is_payment_active"] is True
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is True
+    assert test_company.subscription_status == "active"
+
+    # Se a primeira cobrança (pi_dup_1) também for reembolsada -> desativa a empresa
+    refund_first = {
+        "id": "evt_dup_refund_1",
+        "type": "charge.refunded",
+        "data": {
+            "object": {
+                "id": "ch_dup_1",
+                "object": "charge",
+                "customer": "cus_dup_001",
+                "payment_intent": "pi_dup_1",
+                "amount": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+            }
+        },
+    }
+    res_deact = PaymentService.process_stripe_webhook(db_session, refund_first, b"{}")
+    assert res_deact["is_payment_active"] is False
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is False
+    assert test_company.subscription_status == "refunded"

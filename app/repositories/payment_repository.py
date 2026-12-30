@@ -4,7 +4,7 @@ Gerencia persistência de eventos (idempotência/auditoria), consultas administr
 e atualização de assinatura da empresa.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -60,6 +60,59 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
             .order_by(cls.model.created_at.desc())
             .first()
         )
+
+    @classmethod
+    def has_other_active_unrefunded_payment(
+        cls,
+        db: Session,
+        *,
+        company_id: str,
+        excluded_payment_intent_id: Optional[str],
+        now: datetime,
+    ) -> bool:
+        """
+        Verifica se existe outra cobrança paga (distinta do payment_intent reembolsado/contestado)
+        que não tenha sido reembolsada e ainda cubra a vigência atual da empresa.
+        """
+        if not excluded_payment_intent_id:
+            return False
+
+        refunded_rows = (
+            db.query(cls.model.stripe_payment_intent_id)
+            .filter(
+                cls.model.company_id == company_id,
+                cls.model.status == "refunded",
+                cls.model.stripe_payment_intent_id.isnot(None),
+            )
+            .all()
+        )
+        refunded_pis = {str(r[0]) for r in refunded_rows if r[0]}
+        refunded_pis.add(str(excluded_payment_intent_id))
+
+        paid_events = (
+            db.query(cls.model)
+            .filter(
+                cls.model.company_id == company_id,
+                cls.model.status.in_(["paid", "active", "approved", "confirmed", "succeeded"]),
+                cls.model.stripe_payment_intent_id.isnot(None),
+            )
+            .all()
+        )
+
+        for ev in paid_events:
+            pi = str(ev.stripe_payment_intent_id or "")
+            if not pi or pi in refunded_pis:
+                continue
+            paid_at = ev.processed_at or ev.created_at
+            if not paid_at:
+                continue
+            if paid_at.tzinfo is None:
+                paid_at = paid_at.replace(tzinfo=timezone.utc)
+            period_days = 30 if (ev.raw_payload and '"monthly"' in ev.raw_payload.lower()) else 365
+            if paid_at + timedelta(days=period_days) > now:
+                return True
+
+        return False
 
     @classmethod
     def get_latest_receipt_url(cls, db: Session, company_id: str) -> Optional[str]:

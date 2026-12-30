@@ -225,39 +225,50 @@ class PaymentService:
             mode = "sandbox"
             provider = "sandbox"
 
-        PaymentRepository.create_event(
-            db=db,
-            company_id=company.id,
-            provider=provider,
-            order_nsu=order_nsu,
-            stripe_session_id=session_id,
-            idempotency_key=f"checkout:{order_nsu}",
-            event_type="checkout_created",
-            status="pending",
-            currency=plan_cfg.currency,
-            amount_cents=amount_cents,
-            checkout_url=checkout_url,
-            raw_payload=json.dumps(
-                {
-                    "company_id": company.id,
-                    "plan": plan_cfg.code,
-                    "billing_cycle": normalized_cycle,
-                    "order_nsu": order_nsu,
-                    "session_id": session_id,
-                    "amount_cents": amount_cents,
-                    "mode": mode,
-                }
-            ),
-        )
+        try:
+            PaymentRepository.create_event(
+                db=db,
+                company_id=company.id,
+                provider=provider,
+                order_nsu=order_nsu,
+                stripe_session_id=session_id,
+                idempotency_key=f"checkout:{order_nsu}",
+                event_type="checkout_created",
+                status="pending",
+                currency=plan_cfg.currency,
+                amount_cents=amount_cents,
+                checkout_url=checkout_url,
+                raw_payload=json.dumps(
+                    {
+                        "company_id": company.id,
+                        "plan": plan_cfg.code,
+                        "billing_cycle": normalized_cycle,
+                        "order_nsu": order_nsu,
+                        "session_id": session_id,
+                        "amount_cents": amount_cents,
+                        "mode": mode,
+                    }
+                ),
+                commit=False,
+            )
 
-        PaymentRepository.update_company_subscription(
-            db,
-            company,
-            subscription_plan=plan_cfg.code,
-            subscription_billing_cycle=normalized_cycle,
-            subscription_external_id=session_id,
-            stripe_customer_id=stripe_customer_id,
-        )
+            PaymentRepository.update_company_subscription(
+                db,
+                company,
+                subscription_plan=plan_cfg.code,
+                subscription_billing_cycle=normalized_cycle,
+                subscription_external_id=session_id,
+                stripe_customer_id=stripe_customer_id,
+                commit=False,
+            )
+            db.commit()
+            db.refresh(company)
+        except (ValueError, SQLAlchemyError) as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Erro ao registrar sessão de checkout.",
+            ) from exc
 
         return CheckoutCreateResponse(
             checkout_url=checkout_url,
@@ -491,55 +502,74 @@ class PaymentService:
             event_status = "canceled"
 
         elif event_type in {"charge.refunded", "charge.dispute.created"}:
-            new_is_active = False
-            new_sub_status = "refunded"
             event_status = "refunded"
+            has_other_paid = PaymentRepository.has_other_active_unrefunded_payment(
+                db,
+                company_id=company.id,
+                excluded_payment_intent_id=stripe_payment_intent_id,
+                now=now,
+            )
+            if not has_other_paid:
+                new_is_active = False
+                new_sub_status = "refunded"
 
         elif event_type == "checkout.session.expired":
             event_status = "expired"
             if not company.is_payment_active:
                 new_sub_status = "expired"
 
-        PaymentRepository.create_event(
-            db=db,
-            company_id=company.id,
-            provider="stripe",
-            order_nsu=str(order_nsu) if order_nsu else None,
-            stripe_event_id=event_id or None,
-            stripe_session_id=stripe_session_id,
-            stripe_payment_intent_id=stripe_payment_intent_id,
-            idempotency_key=idempotency_key,
-            event_type=event_type,
-            status=event_status,
-            currency=currency,
-            amount_cents=int(amount_cents) if amount_cents is not None else None,
-            receipt_url=str(receipt_url) if receipt_url else None,
-            raw_payload=raw_payload_text,
-            processed_at=now,
-        )
+        try:
+            PaymentRepository.create_event(
+                db=db,
+                company_id=company.id,
+                provider="stripe",
+                order_nsu=str(order_nsu) if order_nsu else None,
+                stripe_event_id=event_id or None,
+                stripe_session_id=stripe_session_id,
+                stripe_payment_intent_id=stripe_payment_intent_id,
+                idempotency_key=idempotency_key,
+                event_type=event_type,
+                status=event_status,
+                currency=currency,
+                amount_cents=int(amount_cents) if amount_cents is not None else None,
+                receipt_url=str(receipt_url) if receipt_url else None,
+                raw_payload=raw_payload_text,
+                processed_at=now,
+                commit=False,
+            )
 
-        if (
-            new_is_active is not None
-            or new_sub_status is not None
-            or stripe_customer_id != company.stripe_customer_id
-        ):
-            next_external_id = (
-                str(data_object.get("subscription") or stripe_session_id or company.subscription_external_id)
-                if new_is_active is True
-                else company.subscription_external_id
-            )
-            PaymentRepository.update_company_subscription(
-                db,
-                company,
-                is_payment_active=new_is_active,
-                subscription_status=new_sub_status,
-                subscription_plan=plan_code,
-                subscription_billing_cycle=billing_cycle,
-                subscription_external_id=next_external_id,
-                stripe_customer_id=stripe_customer_id,
-                subscription_current_period_end=new_period_end,
-                last_payment_at=new_last_payment_at,
-            )
+            if (
+                new_is_active is not None
+                or new_sub_status is not None
+                or stripe_customer_id != company.stripe_customer_id
+            ):
+                next_external_id = (
+                    str(data_object.get("subscription") or stripe_session_id or company.subscription_external_id)
+                    if new_is_active is True
+                    else company.subscription_external_id
+                )
+                PaymentRepository.update_company_subscription(
+                    db,
+                    company,
+                    is_payment_active=new_is_active,
+                    subscription_status=new_sub_status,
+                    subscription_plan=plan_code,
+                    subscription_billing_cycle=billing_cycle,
+                    subscription_external_id=next_external_id,
+                    stripe_customer_id=stripe_customer_id,
+                    subscription_current_period_end=new_period_end,
+                    last_payment_at=new_last_payment_at,
+                    commit=False,
+                )
+
+            db.commit()
+            db.refresh(company)
+        except (ValueError, SQLAlchemyError) as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Erro ao persistir evento de pagamento Stripe.",
+            ) from exc
 
         return {
             "status": "processed",
