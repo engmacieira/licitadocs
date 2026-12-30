@@ -249,3 +249,63 @@ def test_process_stripe_webhook_activation_idempotency_and_refund(db_session, te
     db_session.refresh(test_company)
     assert test_company.is_payment_active is False
     assert test_company.subscription_status == "refunded"
+
+
+def test_async_payment_failed_preserves_active_paid_session(db_session, test_company):
+    # Sessão B é paga e ativa a assinatura com vigência futura
+    paid_b = {
+        "id": "evt_session_b_paid",
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "id": "cs_session_B",
+                "object": "checkout.session",
+                "payment_status": "paid",
+                "customer": "cus_dual_001",
+                "client_reference_id": test_company.id,
+                "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+                "metadata": {"company_id": test_company.id, "plan": "PRO", "billing_cycle": "annual"},
+            }
+        },
+    }
+    PaymentService.process_stripe_webhook(db_session, paid_b, b"{}")
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is True
+    assert test_company.subscription_status == "active"
+    assert test_company.subscription_external_id == "cs_session_B"
+    paid_period_end = test_company.subscription_current_period_end
+
+    # Sessão A (anterior) falha depois — deve registrar evento sem desativar nem sobrescrever B
+    failed_a = {
+        "id": "evt_session_a_failed",
+        "type": "checkout.session.async_payment_failed",
+        "data": {
+            "object": {
+                "id": "cs_session_A",
+                "object": "checkout.session",
+                "customer": "cus_dual_001",
+                "client_reference_id": test_company.id,
+                "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
+                "currency": "brl",
+                "metadata": {"company_id": test_company.id, "plan": "PRO", "billing_cycle": "annual"},
+            }
+        },
+    }
+    res_fail = PaymentService.process_stripe_webhook(db_session, failed_a, b"{}")
+    assert res_fail["status"] == "processed"
+    assert res_fail["is_payment_active"] is True
+
+    db_session.refresh(test_company)
+    assert test_company.is_payment_active is True
+    assert test_company.subscription_status == "active"
+    assert test_company.subscription_external_id == "cs_session_B"
+    assert test_company.subscription_current_period_end == paid_period_end
+
+    failed_ev = (
+        db_session.query(PaymentEvent)
+        .filter(PaymentEvent.idempotency_key == "stripe:evt_session_a_failed")
+        .first()
+    )
+    assert failed_ev is not None
+    assert failed_ev.status == "failed"

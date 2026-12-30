@@ -468,7 +468,19 @@ class PaymentService:
             new_period_end = _compute_period_end()
             event_status = "paid"
 
-        elif event_type in {"checkout.session.async_payment_failed", "invoice.payment_failed"}:
+        elif event_type == "checkout.session.async_payment_failed":
+            event_status = "failed"
+            current_end = company.subscription_current_period_end
+            if current_end and current_end.tzinfo is None:
+                current_end = current_end.replace(tzinfo=timezone.utc)
+            has_valid_paid_period = bool(
+                company.is_payment_active and current_end and current_end > now
+            )
+            if not has_valid_paid_period:
+                new_is_active = False
+                new_sub_status = "past_due"
+
+        elif event_type == "invoice.payment_failed":
             new_is_active = False
             new_sub_status = "past_due"
             event_status = "failed"
@@ -511,6 +523,11 @@ class PaymentService:
             or new_sub_status is not None
             or stripe_customer_id != company.stripe_customer_id
         ):
+            next_external_id = (
+                str(data_object.get("subscription") or stripe_session_id or company.subscription_external_id)
+                if new_is_active is True
+                else company.subscription_external_id
+            )
             PaymentRepository.update_company_subscription(
                 db,
                 company,
@@ -518,9 +535,7 @@ class PaymentService:
                 subscription_status=new_sub_status,
                 subscription_plan=plan_code,
                 subscription_billing_cycle=billing_cycle,
-                subscription_external_id=(
-                    str(data_object.get("subscription") or stripe_session_id or company.subscription_external_id)
-                ),
+                subscription_external_id=next_external_id,
                 stripe_customer_id=stripe_customer_id,
                 subscription_current_period_end=new_period_end,
                 last_payment_at=new_last_payment_at,

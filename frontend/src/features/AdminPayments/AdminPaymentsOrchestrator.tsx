@@ -232,8 +232,8 @@ export function AdminPaymentsOrchestrator() {
                         Acompanhamento de cobranças Stripe, vigência das empresas e eventos de webhook.
                     </p>
                 </div>
-                <Button variant="outline" onClick={handleRefresh} disabled={loading}>
-                    <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                <Button variant="outline" onClick={handleRefresh} disabled={loading || eventsLoading}>
+                    <RefreshCw className={`mr-2 h-4 w-4 ${loading || eventsLoading ? 'animate-spin' : ''}`} />
                     Atualizar
                 </Button>
             </div>
