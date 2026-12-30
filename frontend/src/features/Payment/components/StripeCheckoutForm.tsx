@@ -2,9 +2,9 @@ import { ShieldCheck, Lock, ArrowRight, CreditCard, QrCode, ExternalLink } from 
 import { Button } from '../../../components/ui/Button';
 
 /**
- * Propriedades do componente InfinitePayCheckoutForm.
+ * Propriedades do componente StripeCheckoutForm.
  */
-interface InfinitePayCheckoutFormProps {
+interface StripeCheckoutFormProps {
     /** Razão social da empresa exibida no checkout. */
     legalName: string;
     /** Nome do responsável legal ou pagador. */
@@ -16,16 +16,16 @@ interface InfinitePayCheckoutFormProps {
 }
 
 /**
- * Formulário de checkout integrado à Infinite Pay.
- * Explica ao usuário o redirecionamento seguro para o ambiente da Infinite Pay,
- * mantendo compatibilidade visual com o componente OrderSummary.
+ * Formulário de checkout integrado ao Stripe.
+ * Explica ao usuário o redirecionamento seguro para o Stripe Checkout
+ * com suporte a Cartão de Crédito e PIX.
  */
-export function InfinitePayCheckoutForm({
+export function StripeCheckoutForm({
     legalName,
     responsibleName,
     isProcessing,
     onPayment,
-}: InfinitePayCheckoutFormProps) {
+}: StripeCheckoutFormProps) {
     return (
         <div className="p-8 md:w-3/5 bg-white relative flex flex-col justify-between">
             <div>
@@ -33,7 +33,7 @@ export function InfinitePayCheckoutForm({
                     <div>
                         <h2 className="text-xl font-bold text-slate-900">Pagamento Seguro</h2>
                         <p className="text-sm text-slate-500 mt-1">
-                            Checkout processado via Infinite Pay
+                            Checkout processado via Stripe
                         </p>
                     </div>
                     <div className="flex items-center gap-2 text-slate-500">
@@ -61,11 +61,11 @@ export function InfinitePayCheckoutForm({
                     <ShieldCheck className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
                     <div className="text-sm text-blue-900">
                         <p className="font-semibold flex items-center gap-1.5">
-                            Redirecionamento Seguro para Infinite Pay
+                            Redirecionamento Seguro para Stripe
                             <ExternalLink className="h-3.5 w-3.5 text-blue-600" />
                         </p>
                         <p className="text-blue-800/90 mt-1">
-                            Ao continuar, você será redirecionado para o ambiente criptografado da Infinite Pay para concluir o pagamento via PIX ou Cartão de Crédito. Após a confirmação, seu acesso será liberado automaticamente.
+                            Ao continuar, você será redirecionado para o ambiente criptografado do Stripe para concluir o pagamento anual via Cartão de Crédito ou PIX. Após a confirmação, seu acesso será liberado automaticamente.
                         </p>
                     </div>
                 </div>
@@ -78,13 +78,13 @@ export function InfinitePayCheckoutForm({
                     onClick={onPayment}
                     isLoading={isProcessing}
                 >
-                    {isProcessing ? 'Gerando checkout...' : 'Pagar com Infinite Pay'}
+                    {isProcessing ? 'Gerando checkout...' : 'Pagar com Stripe'}
                     {!isProcessing && <ArrowRight className="ml-2 h-5 w-5" />}
                 </Button>
 
                 <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400">
                     <Lock className="h-3 w-3" />
-                    Ambiente protegido com criptografia de ponta a ponta.
+                    Ambiente protegido com criptografia de ponta a ponta (PCI-DSS).
                 </div>
             </div>
         </div>

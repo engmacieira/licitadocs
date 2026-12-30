@@ -15,7 +15,8 @@ import {
     InboxIcon,
     FilePen,
     Activity,
-    Radar
+    Radar,
+    CreditCard
 } from 'lucide-react';
 
 /**
@@ -42,6 +43,7 @@ export function Navigation({ isAdmin }: NavigationProps) {
                     <NavItem to="/admin/dashboard" icon={LayoutDashboard} label="Visão Geral" activeColor="bg-purple-600" />
                     <NavItem to="/admin/inbox" icon={InboxIcon} label="Caixa de Entrada" activeColor="bg-purple-600" badgeCount={unreadCount} />
                     <NavItem to="/admin/companies" icon={Building2} label="Gestão de Empresas" activeColor="bg-purple-600" />
+                    <NavItem to="/admin/payments" icon={CreditCard} label="Financeiro" activeColor="bg-purple-600" />
                     <NavItem to="/admin/upload" icon={UploadCloud} label="Upload Centralizado" activeColor="bg-purple-600" />
                     <NavItem to="/admin/validity-monitor" icon={Hourglass} label="Monitor de Vencimento" activeColor="bg-purple-600" />
                     <NavItem to="/admin/settings" icon={Settings} label="Configurações" activeColor="bg-purple-600" />

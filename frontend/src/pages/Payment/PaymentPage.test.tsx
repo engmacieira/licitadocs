@@ -11,6 +11,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
         ...actual,
         useLocation: vi.fn().mockReturnValue({ pathname: '/payment', state: {}, search: '' }),
         useNavigate: () => mockNavigate,
+        useSearchParams: () => [new URLSearchParams(), vi.fn()],
     };
 });
 
@@ -23,6 +24,11 @@ vi.mock('../../contexts/AuthContext', () => ({
 
 vi.mock('../../services/paymentService', () => ({
     paymentService: {
+        getPlans: vi.fn().mockResolvedValue({
+            default_plan: 'PRO',
+            payment_methods: ['card', 'pix'],
+            plans: [],
+        }),
         createCheckout: vi.fn(),
         getStatus: vi.fn(),
     },
@@ -31,28 +37,36 @@ vi.mock('../../services/paymentService', () => ({
 describe('PaymentPage Integration Test', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(paymentService.getPlans).mockResolvedValue({
+            default_plan: 'PRO',
+            payment_methods: ['card', 'pix'],
+            plans: [],
+        });
     });
 
-    it('deve renderizar a área de checkout e o formulário Infinite Pay', () => {
+    it('deve renderizar a área de checkout e o formulário Stripe', () => {
         render(<PaymentPage />);
 
         expect(screen.getByText('Pagamento Seguro')).toBeInTheDocument();
-        expect(screen.getByText(/Redirecionamento Seguro para Infinite Pay/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Pagar com Infinite Pay/i })).toBeInTheDocument();
+        expect(screen.getByText(/Redirecionamento Seguro para Stripe/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Pagar com Stripe/i })).toBeInTheDocument();
     });
 
     it('deve iniciar o checkout e redirecionar para a rota sandbox ao clicar no botão', async () => {
         vi.mocked(paymentService.createCheckout).mockResolvedValueOnce({
-            checkout_url: '/payment/success?order_nsu=licita-1&mode=sandbox',
+            checkout_url: '/payment/success?session_id=cs_sandbox_1&order_nsu=licita-1&mode=sandbox',
+            session_id: 'cs_sandbox_1',
             order_nsu: 'licita-1',
             status: 'pending',
             mode: 'sandbox',
+            amount_cents: 17880,
+            currency: 'brl',
         });
 
         const user = userEvent.setup();
         render(<PaymentPage />);
 
-        const payButton = screen.getByRole('button', { name: /Pagar com Infinite Pay/i });
+        const payButton = screen.getByRole('button', { name: /Pagar com Stripe/i });
         await user.click(payButton);
 
         await waitFor(() => {
@@ -61,7 +75,9 @@ describe('PaymentPage Integration Test', () => {
                 plan: 'PRO',
                 billing_cycle: 'annual',
             });
-            expect(mockNavigate).toHaveBeenCalledWith('/payment/success?order_nsu=licita-1&mode=sandbox');
+            expect(mockNavigate).toHaveBeenCalledWith(
+                '/payment/success?session_id=cs_sandbox_1&order_nsu=licita-1&mode=sandbox',
+            );
         });
     });
 });

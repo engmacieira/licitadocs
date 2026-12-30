@@ -60,6 +60,7 @@ const AdminEmissionRulesPage = lazy(() => import('./pages/Admin/EmissionRules').
 const ManualEmissionPage = lazy(() => import('./pages/Admin/ManualEmission').then(m => ({ default: m.ManualEmissionPage })));
 const AdminAuditLogsPage = lazy(() => import('./pages/Admin/AuditLogs').then(m => ({ default: m.AdminAuditLogsPage })));
 const AdminLeadsPage = lazy(() => import('./pages/Admin/Leads').then(m => ({ default: m.AdminLeadsPage })));
+const AdminPaymentsPage = lazy(() => import('./pages/Admin/Payments').then(m => ({ default: m.AdminPaymentsPage })));
 
 function App() {
   const isComingSoon = import.meta.env.VITE_COMING_SOON_MODE === 'true';
@@ -129,6 +130,7 @@ function App() {
                   <Route path="/admin/validity-monitor" element={<ValidityMonitorPage />} />
                   <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
                   <Route path="/admin/leads" element={<AdminLeadsPage />} />
+                  <Route path="/admin/payments" element={<AdminPaymentsPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>

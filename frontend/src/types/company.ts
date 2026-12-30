@@ -31,8 +31,11 @@ export interface Company {
     is_admin_verified?: boolean;
     pending_docs_notes?: string;
     admin_pendencies?: string | null;
+    stripe_customer_id?: string | null;
     subscription_status?: string;
     subscription_plan?: string | null;
+    subscription_billing_cycle?: string | null;
+    subscription_external_id?: string | null;
     subscription_current_period_end?: string | null;
     last_payment_at?: string | null;
 }

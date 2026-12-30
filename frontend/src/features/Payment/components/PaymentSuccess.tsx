@@ -3,19 +3,18 @@ import { Button } from '../../../components/ui/Button';
 
 /**
  * Propriedades do componente PaymentSuccess.
- * @interface PaymentSuccessProps
  */
 interface PaymentSuccessProps {
     /** Razão social da empresa que acabou de ser ativada. */
     legalName: string;
-    /** URL opcional do comprovante emitido pela Infinite Pay. */
+    /** URL opcional do comprovante emitido pelo Stripe. */
     receiptUrl?: string | null;
     /** Callback opcional para ir imediatamente ao Dashboard. */
     onGoToDashboard?: () => void;
 }
 
 /**
- * Ecrã de feedback visual exibido após a confirmação do pagamento.
+ * Tela de feedback visual exibida após a confirmação do pagamento.
  */
 export function PaymentSuccess({ legalName, receiptUrl, onGoToDashboard }: PaymentSuccessProps) {
     return (
@@ -29,11 +28,10 @@ export function PaymentSuccess({ legalName, receiptUrl, onGoToDashboard }: Payme
                     O pagamento foi confirmado e a conta da empresa <strong>{legalName}</strong> está ativa.
                 </p>
 
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 mb-6">
-                    <p className="text-sm text-slate-500">Acessando seu Dashboard...</p>
-                    <div className="mt-2 h-1 w-full bg-slate-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-green-500 animate-pulse w-full origin-left duration-3000 transition-transform" />
-                    </div>
+                <div className="p-4 bg-emerald-50 rounded-lg border border-emerald-100 mb-6">
+                    <p className="text-sm text-emerald-800 font-medium">
+                        Assinatura ativada com sucesso.
+                    </p>
                 </div>
 
                 {(onGoToDashboard || receiptUrl) && (

@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { useAuth } from '../../contexts/AuthContext';
 import { paymentService } from '../../services/paymentService';
-import type { Company } from '../../types';
+import type { Company, PlanPricing } from '../../types';
 
 import { OrderSummary } from './components/OrderSummary';
-import { InfinitePayCheckoutForm } from './components/InfinitePayCheckoutForm';
+import { StripeCheckoutForm } from './components/StripeCheckoutForm';
 
 interface PaymentLocationState {
     legalName?: string;
@@ -16,13 +16,14 @@ interface PaymentLocationState {
 }
 
 /**
- * Orquestrador do fluxo de Pagamento via Infinite Pay.
- * Cria a sessão de checkout no backend e redireciona para o link externo
- * da Infinite Pay ou para a rota interna de retorno em modo sandbox.
+ * Orquestrador do fluxo de Pagamento via Stripe.
+ * Busca os valores oficiais no backend (GET /payments/plans), cria a sessão
+ * de checkout Stripe e redireciona para o portal hospedado ou rota sandbox.
  */
 export function PaymentOrchestrator() {
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
 
     const { currentCompany } = useAuth();
     const companyData: Partial<Company> | null = currentCompany;
@@ -33,15 +34,39 @@ export function PaymentOrchestrator() {
     const responsibleName = companyData?.responsavel_nome || locationState?.responsibleName || 'Responsável Legal';
 
     const [isProcessing, setIsProcessing] = useState(false);
+    const [activePlan, setActivePlan] = useState<PlanPricing | null>(null);
 
     useEffect(() => {
-        if (!currentCompany && !locationState?.email) {
-            // Sessão pode ainda estar sendo resolvida pelo AuthContext
+        if (searchParams.get('canceled') === 'true') {
+            toast('Pagamento cancelado', {
+                description: 'Nenhuma cobrança foi realizada. Você pode tentar novamente quando desejar.',
+            });
         }
-    }, [currentCompany, locationState]);
+    }, [searchParams]);
+
+    useEffect(() => {
+        let cancelled = false;
+        paymentService
+            .getPlans()
+            .then((response) => {
+                if (cancelled) return;
+                const defaultPlan =
+                    response.plans.find((p) => p.code === response.default_plan) ||
+                    response.plans[0] ||
+                    null;
+                setActivePlan(defaultPlan);
+            })
+            .catch(() => {
+                // Fallback visual automático para PRICING_CONFIG em OrderSummary
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     /**
-     * Inicia o checkout no backend e redireciona para o gateway ou rota sandbox.
+     * Inicia o checkout Stripe no backend e redireciona para o gateway ou rota sandbox.
      */
     const handlePayment = async () => {
         if (!companyData?.id) {
@@ -56,7 +81,7 @@ export function PaymentOrchestrator() {
         try {
             const response = await paymentService.createCheckout({
                 company_id: companyData.id,
-                plan: 'PRO',
+                plan: activePlan?.code || 'PRO',
                 billing_cycle: 'annual',
             });
 
@@ -68,7 +93,7 @@ export function PaymentOrchestrator() {
 
             const sandboxUrl =
                 checkoutUrl ||
-                `/payment/success?order_nsu=${encodeURIComponent(response.order_nsu)}&mode=${encodeURIComponent(response.mode || 'sandbox')}`;
+                `/payment/success?session_id=${encodeURIComponent(response.session_id || '')}&order_nsu=${encodeURIComponent(response.order_nsu)}&mode=${encodeURIComponent(response.mode || 'sandbox')}`;
             navigate(sandboxUrl);
         } catch (error) {
             console.error(error);
@@ -82,8 +107,8 @@ export function PaymentOrchestrator() {
     return (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 md:p-8">
             <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200">
-                <OrderSummary />
-                <InfinitePayCheckoutForm
+                <OrderSummary plan={activePlan} />
+                <StripeCheckoutForm
                     legalName={legalName}
                     responsibleName={responsibleName}
                     isProcessing={isProcessing}

@@ -68,7 +68,7 @@ describe('PaymentSuccessPage', () => {
         renderSuccessPage();
 
         expect(screen.getByText('Verificando pagamento...')).toBeInTheDocument();
-        expect(screen.getByText(/Pedido: licita-123/i)).toBeInTheDocument();
+        expect(screen.getByText(/Referência: licita-123/i)).toBeInTheDocument();
     });
 
     it('deve exibir confirmação e link para comprovante quando is_payment_active for true', async () => {
@@ -80,7 +80,7 @@ describe('PaymentSuccessPage', () => {
         });
 
         renderSuccessPage(
-            '/payment/success?order_nsu=licita-123&receipt_url=https://infinitepay.io/receipt/1'
+            '/payment/success?order_nsu=licita-123&receipt_url=https://pay.stripe.com/receipts/1'
         );
 
         await waitFor(() => {
@@ -89,7 +89,7 @@ describe('PaymentSuccessPage', () => {
 
         expect(screen.getByText('Empresa Teste LTDA')).toBeInTheDocument();
         const receiptLink = screen.getByRole('link', { name: /Ver Comprovante/i });
-        expect(receiptLink).toHaveAttribute('href', 'https://infinitepay.io/receipt/1');
+        expect(receiptLink).toHaveAttribute('href', 'https://pay.stripe.com/receipts/1');
 
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: /Ir para o Dashboard/i }));
