@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, status, Form, UploadFile,
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
-from jose import jwt, JWTError
+import jwt
+from jwt.exceptions import PyJWTError
 import secrets
 
 from app.core.config import settings
@@ -581,7 +582,7 @@ def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
         if email is None or token_type != "password_reset":
             raise credentials_exception
             
-    except JWTError:
+    except PyJWTError:
         raise credentials_exception
 
     # 3. Busca o usuário
@@ -616,7 +617,7 @@ def verify_email(token: str, db: Session = Depends(get_db)):
         if email is None or token_type != "email_verification":
             raise exception
             
-    except JWTError:
+    except PyJWTError:
         raise exception
 
     user = UserRepository.get_by_email(db, email=email)
@@ -720,7 +721,7 @@ def resend_verification_from_token(data: ResendVerificationTokenRequest, backgro
 
         if email is None or token_type != "email_verification":
             raise exception
-    except JWTError:
+    except PyJWTError:
         raise exception
 
     user = UserRepository.get_by_email(db, email=email)

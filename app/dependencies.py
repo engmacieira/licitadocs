@@ -7,7 +7,8 @@ Implementa a lógica de Multi-tenancy para isolamento de dados entre empresas.
 from typing import Optional, List, Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
+import jwt
+from jwt.exceptions import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -46,9 +47,9 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         # Se user_id for um e-mail, forçamos o erro para cair no fallback de legacy tokens.
         # Isso acontece em ambientes de teste onde SUPABASE_JWT_SECRET não está definido.
         if "@" in user_id:
-            raise JWTError("Legacy token detected in primary decode")
+            raise PyJWTError("Legacy token detected in primary decode")
             
-    except JWTError:
+    except PyJWTError:
         # Se falhar, tentamos validar sem audience (fallback para tokens antigos ou customizados)
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -61,7 +62,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
                 user_id = str(user.id)
             else:
                 raise credentials_exception
-        except JWTError:
+        except PyJWTError:
             raise credentials_exception
         
     # Busca o usuário utilizando o UUID do Supabase

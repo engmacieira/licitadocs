@@ -23,7 +23,7 @@ O projeto segue uma arquitetura desacoplada entre API RESTful (Backend) e SPA (F
 * **Padrão Arquitetural:** MVC / Repository (`routers/` → `services/` → `repositories/` → `models/` + `schemas/`).
 * **Banco de Dados & Migrações:** PostgreSQL 15+, SQLAlchemy (`2.0.45`) com *connection pool* configurado e *Soft Delete* (`SoftDeleteMixin`), Alembic (`1.18.3`) e integração com Supabase (`supabase`, `postgrest`, `storage3`).
 * **Segurança & Middlewares:**
-  * Autenticação JWT (`python-jose`, `PyJWT`, `bcrypt`/`passlib`) e RBAC (`admin` / `client`) com Multi-Tenancy (`MASTER` / `VIEWER`).
+  * Autenticação JWT (`PyJWT`, `bcrypt`/`passlib`) e RBAC (`admin` / `client`) com Multi-Tenancy (`MASTER` / `VIEWER`).
   * Rate Limiting global/por rota (`slowapi`).
   * Limite de tamanho de payload em uploads (`PayloadSizeLimitMiddleware` com máximo de 20 MB).
   * Trilha de auditoria sistêmica (`AuditMiddleware`) e rastreamento por `X-Request-ID` (`asgi-correlation-id`).
