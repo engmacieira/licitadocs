@@ -125,3 +125,30 @@ def test_startup_checks_use_resolved_settings_when_env_missing(monkeypatch):
     res = check_whatsapp(timeout=1.0)
     assert res.status == "FAIL"
     assert res.blocking is True
+
+    # URL malformada (ex.: IPv6 sem colchete) via Settings não deve lançar ValueError
+    monkeypatch.setattr(runtime_settings, "WHATSAPP_API_URL", "https://[::1")
+    res_malformed = check_whatsapp(timeout=1.0)
+    assert res_malformed.status == "FAIL"
+    assert res_malformed.blocking is True
+
+
+def test_check_database_uses_resolved_settings_with_env_precedence(monkeypatch):
+    """check_database deve reconhecer DATABASE_URL vinda de Settings quando ausente em os.environ, preservando precedência de os.environ."""
+    from app.core.config import settings as runtime_settings
+    from app.core.startup_checks import check_database
+
+    # 1. Ausente em os.environ, presente apenas em Settings (ex.: .env) -> não falha por "não configurada"
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(runtime_settings, "DATABASE_URL", "sqlite:///ignored_settings.db")
+    res_from_settings = check_database(timeout=1.0)
+    assert res_from_settings.status == "FAIL"
+    assert "SQLite detectado" in res_from_settings.summary
+
+    # 2. Presente em os.environ -> os.environ tem precedência sobre Settings
+    monkeypatch.setattr(runtime_settings, "DATABASE_URL", "postgresql://user:pass@localhost:5432/from_settings")
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///from_env.db")
+    res_from_env = check_database(timeout=1.0)
+    assert res_from_env.status == "FAIL"
+    assert "SQLite detectado" in res_from_env.summary
+

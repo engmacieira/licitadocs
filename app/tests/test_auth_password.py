@@ -68,6 +68,78 @@ def test_reset_password_success(client, db_session, test_user):
     assert replay_response.status_code == 401
 
 
+def test_reset_password_concurrent_redemption_allows_only_one_winner(setup_db, test_user, monkeypatch):
+    """
+    Garante atomicidade do CAS no PostgreSQL: duas requisições concorrentes com o mesmo token
+    sincronizadas após a leitura do hash atual devem resultar em exatamente 1x HTTP 200 e 1x HTTP 401,
+    persistindo a senha da requisição vencedora.
+    """
+    import threading
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.database import get_db
+    from app.core.rate_limit import limiter
+    from app.core.security import create_password_reset_token, verify_password
+    from app.main import app
+    from app.models.user_model import User
+    from app.repositories.user_repository import UserRepository
+
+    token = create_password_reset_token(email=test_user.email, password_hash=test_user.password_hash)
+    session_factory = sessionmaker(bind=setup_db)
+    barrier = threading.Barrier(2, timeout=10)
+    original_cas = UserRepository.update_password_if_hash_matches
+
+    def synchronized_cas(*args, **kwargs):
+        barrier.wait()
+        return original_cas(*args, **kwargs)
+
+    monkeypatch.setattr(UserRepository, "update_password_if_hash_matches", staticmethod(synchronized_cas))
+
+    def override_get_db_per_request():
+        session = session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_get_db_per_request
+    limiter.enabled = False
+    results: list[tuple[str, int]] = []
+    lock = threading.Lock()
+    passwords = ("ConcurrentWin123!", "ConcurrentLose456!")
+
+    def worker(new_password: str):
+        with TestClient(app) as thread_client:
+            resp = thread_client.post(
+                "/auth/reset-password",
+                json={"token": token, "new_password": new_password},
+            )
+        with lock:
+            results.append((new_password, resp.status_code))
+
+    try:
+        threads = [threading.Thread(target=worker, args=(pwd,)) for pwd in passwords]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=15)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert len(results) == 2
+    assert sorted(code for _, code in results) == [200, 401]
+
+    winning_password = next(pwd for pwd, code in results if code == 200)
+    losing_password = next(pwd for pwd, code in results if code == 401)
+
+    with session_factory() as verify_session:
+        refreshed_user = verify_session.query(User).filter(User.id == test_user.id).one()
+        assert verify_password(winning_password, str(refreshed_user.password_hash)) is True
+        assert verify_password(losing_password, str(refreshed_user.password_hash)) is False
+
+
+
 def test_reset_password_invalidated_after_ordinary_password_change(client, db_session, test_user):
     """
     Garante que trocar a senha via PATCH /users/me/password invalida tokens de reset pendentes.
