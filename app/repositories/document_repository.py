@@ -33,6 +33,33 @@ class DocumentRepository:
             .order_by(DocumentCategory.order)\
             .all()
 
+    # --- VERIFICAÇÃO DE CONTRATO ASSINADO (ONBOARDING) ---
+    REQUIRED_SIGNED_CONTRACT_TITLES = (
+        "Contrato SaaS Assinado",
+        "Procuração Assinada",
+    )
+
+    @staticmethod
+    def has_signed_contract_documents(db: Session, company_id: str) -> bool:
+        """
+        Verifica se a empresa possui os documentos obrigatórios de assinatura
+        (Contrato SaaS Assinado e Procuração Assinada) ativos e com anexo físico.
+        """
+        uploaded_titles = {
+            row[0]
+            for row in db.query(Document.title)
+            .filter(
+                Document.company_id == company_id,
+                Document.deleted_at.is_(None),
+                Document.title.in_(DocumentRepository.REQUIRED_SIGNED_CONTRACT_TITLES),
+                Document.file_path.isnot(None),
+                Document.file_path != "",
+                Document.file_path != "SEM_ANEXO",
+            )
+            .all()
+        }
+        return all(title in uploaded_titles for title in DocumentRepository.REQUIRED_SIGNED_CONTRACT_TITLES)
+
     # --- UPLOAD LEGADO ---
     @staticmethod
     def create_legacy(

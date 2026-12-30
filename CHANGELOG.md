@@ -54,6 +54,9 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
 ### Segurança
+* **Onda 3 P2 — Integridade de Onboarding e Aprovação de Documentos (`#119`):**
+  * `PATCH /companies/{company_id}/onboarding-step?step=contract` agora exige verificação server-side de que `Contrato SaaS Assinado` e `Procuração Assinada` (com anexos físicos válidos) foram enviados pela empresa (preservando override de `ADMIN`), mantendo `step=payment` bloqueado para clientes.
+  * `POST /documents/upload` agora força `is_client_upload=True` e status inicial pendente para não-admins, rejeitando com `403` tentativas de clientes de enviar `is_client_upload=false` ou sobrescrever `status`.
 * **Onda 2 P1 — Multi-Tenancy, RBAC (`VIEWER`/`MASTER`) e Suspensão de Empresas (`#118`):**
   * `verify_company_access` e `get_active_company_ids_for_user` (`app/dependencies.py`) agora validam `Company.is_active == True` e `Company.deleted_at IS NULL` para não-admins, bloqueando acesso de empresas suspensas em perfil, equipe, documentos, dashboard e fila de emissão (preservando acesso administrativo).
   * `POST /documents/upload`, `DELETE /documents/{item_id}` e `POST /emission-rules/{rule_id}/requests` agora exigem `required_role=UserCompanyRole.MASTER.value`, bloqueando mutações por membros `VIEWER`.
