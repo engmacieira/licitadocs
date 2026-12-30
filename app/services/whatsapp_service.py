@@ -7,12 +7,15 @@ quando desabilitado ou sem credenciais configuradas.
 import logging
 import re
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 
 from app.core.config import settings
 
 logger = logging.getLogger("app.services.whatsapp_service")
+
+_LOCAL_WHATSAPP_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 _ALERT_LABELS = {
     "expiring": "Documento próximo do vencimento",
@@ -77,6 +80,19 @@ class WhatsAppService:
             return False
 
         base_url = settings.WHATSAPP_API_URL.rstrip("/")
+        parsed = urlparse(base_url)
+        host = (parsed.hostname or "").strip().lower()
+        if not host or (
+            parsed.scheme != "https"
+            and not (parsed.scheme == "http" and host in _LOCAL_WHATSAPP_HOSTS)
+        ):
+            logger.error(
+                "❌ [WHATSAPP] URL remota sem HTTPS bloqueada antes de enviar credenciais (scheme=%s, host=%s).",
+                parsed.scheme or "empty",
+                host or "empty",
+            )
+            return False
+
         if settings.WHATSAPP_INSTANCE:
             url = f"{base_url}/message/sendText/{settings.WHATSAPP_INSTANCE}"
         else:

@@ -7,15 +7,18 @@ Todas as funções são assíncronas para serem utilizadas com BackgroundTasks.
 import logging
 import httpx
 from pathlib import Path
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.core.config import settings
 
 # Configuração de Logging para melhor visibilidade no FastAPI
 logger = logging.getLogger("app.services.email_service")
 
-# ⚙️ Configuração do Jinja2 apontando para app/templates/
+# ⚙️ Configuração do Jinja2 apontando para app/templates/ com autoescape HTML/XML obrigatório
 BASE_DIR = Path(__file__).resolve().parent.parent
-template_env = Environment(loader=FileSystemLoader(str(BASE_DIR / "templates")))
+template_env = Environment(
+    loader=FileSystemLoader(str(BASE_DIR / "templates")),
+    autoescape=select_autoescape(["html", "xml"]),
+)
 
 class EmailService:
     

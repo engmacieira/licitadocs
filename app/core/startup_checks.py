@@ -737,11 +737,14 @@ def check_sentry(timeout: float) -> CheckResult:
 
 def check_whatsapp(timeout: float) -> CheckResult:
     """Verifica conectividade com a Evolution API quando WHATSAPP_ENABLED=true."""
+    from app.core.config import settings as runtime_settings
+
     start = time.perf_counter()
-    enabled = _is_truthy(_env("WHATSAPP_ENABLED"))
-    api_url = _env("WHATSAPP_API_URL").rstrip("/")
-    api_token = _env("WHATSAPP_API_TOKEN")
-    instance = _env("WHATSAPP_INSTANCE")
+    raw_enabled = _env("WHATSAPP_ENABLED")
+    enabled = _is_truthy(raw_enabled) if raw_enabled else bool(runtime_settings.WHATSAPP_ENABLED)
+    api_url = (_env("WHATSAPP_API_URL") or (runtime_settings.WHATSAPP_API_URL or "")).rstrip("/")
+    api_token = _env("WHATSAPP_API_TOKEN") or (runtime_settings.WHATSAPP_API_TOKEN or "")
+    instance = _env("WHATSAPP_INSTANCE") or (runtime_settings.WHATSAPP_INSTANCE or "")
     env_vars: dict[str, VarStatus] = {
         "WHATSAPP_ENABLED": "SET" if _env("WHATSAPP_ENABLED") else "DEFAULT",
         "WHATSAPP_API_URL": _presence_status("WHATSAPP_API_URL"),
@@ -1108,7 +1111,9 @@ def should_run_startup_gate() -> bool:
     - Roda automaticamente em ENV=production (a menos que STARTUP_SMOKE_TEST=false).
     - Em development, só roda se STARTUP_SMOKE_TEST=true.
     """
-    env = _env("ENV").lower()
+    from app.core.config import settings as runtime_settings
+
+    env = (_env("ENV") or (runtime_settings.ENV or "")).strip().lower()
     if env == "test":
         return False
     override = _env("STARTUP_SMOKE_TEST").lower()
