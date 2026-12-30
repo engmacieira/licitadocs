@@ -735,16 +735,25 @@ def check_sentry(timeout: float) -> CheckResult:
         )
 
 
+def _load_runtime_settings():
+    """Carrega Settings resolvido sem quebrar o smoke test caso variáveis obrigatórias estejam ausentes."""
+    try:
+        from app.core.config import settings as runtime_settings
+        return runtime_settings
+    except Exception:
+        return None
+
+
 def check_whatsapp(timeout: float) -> CheckResult:
     """Verifica conectividade com a Evolution API quando WHATSAPP_ENABLED=true."""
-    from app.core.config import settings as runtime_settings
+    runtime_settings = _load_runtime_settings()
 
     start = time.perf_counter()
     raw_enabled = _env("WHATSAPP_ENABLED")
-    enabled = _is_truthy(raw_enabled) if raw_enabled else bool(runtime_settings.WHATSAPP_ENABLED)
-    api_url = (_env("WHATSAPP_API_URL") or (runtime_settings.WHATSAPP_API_URL or "")).rstrip("/")
-    api_token = _env("WHATSAPP_API_TOKEN") or (runtime_settings.WHATSAPP_API_TOKEN or "")
-    instance = _env("WHATSAPP_INSTANCE") or (runtime_settings.WHATSAPP_INSTANCE or "")
+    enabled = _is_truthy(raw_enabled) if raw_enabled else bool(getattr(runtime_settings, "WHATSAPP_ENABLED", False))
+    api_url = (_env("WHATSAPP_API_URL") or (getattr(runtime_settings, "WHATSAPP_API_URL", None) or "")).rstrip("/")
+    api_token = _env("WHATSAPP_API_TOKEN") or (getattr(runtime_settings, "WHATSAPP_API_TOKEN", None) or "")
+    instance = _env("WHATSAPP_INSTANCE") or (getattr(runtime_settings, "WHATSAPP_INSTANCE", None) or "")
     env_vars: dict[str, VarStatus] = {
         "WHATSAPP_ENABLED": "SET" if _env("WHATSAPP_ENABLED") else "DEFAULT",
         "WHATSAPP_API_URL": _presence_status("WHATSAPP_API_URL"),
@@ -1111,9 +1120,9 @@ def should_run_startup_gate() -> bool:
     - Roda automaticamente em ENV=production (a menos que STARTUP_SMOKE_TEST=false).
     - Em development, só roda se STARTUP_SMOKE_TEST=true.
     """
-    from app.core.config import settings as runtime_settings
+    runtime_settings = _load_runtime_settings()
 
-    env = (_env("ENV") or (runtime_settings.ENV or "")).strip().lower()
+    env = (_env("ENV") or (getattr(runtime_settings, "ENV", None) or "")).strip().lower()
     if env == "test":
         return False
     override = _env("STARTUP_SMOKE_TEST").lower()

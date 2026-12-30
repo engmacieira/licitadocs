@@ -80,8 +80,13 @@ class WhatsAppService:
             return False
 
         base_url = settings.WHATSAPP_API_URL.rstrip("/")
-        parsed = urlparse(base_url)
-        host = (parsed.hostname or "").strip().lower()
+        try:
+            parsed = urlparse(base_url)
+            host = (parsed.hostname or "").strip().lower()
+        except ValueError:
+            logger.error("❌ [WHATSAPP] URL configurada inválida (falha ao interpretar endereço).")
+            return False
+
         if not host or (
             parsed.scheme != "https"
             and not (parsed.scheme == "http" and host in _LOCAL_WHATSAPP_HOSTS)

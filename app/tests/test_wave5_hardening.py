@@ -92,6 +92,20 @@ async def test_whatsapp_service_blocks_remote_http_before_sending_credentials(mo
     mock_client.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_whatsapp_service_returns_false_on_malformed_url(monkeypatch):
+    """URL malformada (ex.: IPv6 sem colchete) deve retornar False sem lançar ValueError."""
+    from app.core.config import settings as runtime_settings
+
+    monkeypatch.setattr(runtime_settings, "ENV", "production")
+    monkeypatch.setattr(runtime_settings, "WHATSAPP_ENABLED", True)
+    monkeypatch.setattr(runtime_settings, "WHATSAPP_API_URL", "https://[::1")
+    monkeypatch.setattr(runtime_settings, "WHATSAPP_API_TOKEN", "secret-token")
+
+    result = await WhatsAppService.send_message("31999998888", "Alerta teste")
+    assert result is False
+
+
 def test_startup_checks_use_resolved_settings_when_env_missing(monkeypatch):
     """startup_checks deve respeitar Settings resolvido (ex.: .env) quando os.environ está vazio."""
     from app.core.config import settings as runtime_settings
