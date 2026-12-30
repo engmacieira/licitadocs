@@ -102,10 +102,15 @@ def read_my_companies(current_user: User = Depends(get_current_user)):
     
     # O SQLAlchemy carrega os 'company_links' automaticamente (Lazy Loading)
     for link in current_user.company_links:
-        # Garante que só retorna as empresas em que o vínculo ainda está ativo
-        if link.is_active: 
-            company_data = link.company
-            
+        # Alinhado a verify_company_access: retorna apenas vínculos e empresas ativos e não deletados
+        company_data = link.company
+        if (
+            link.is_active
+            and link.deleted_at is None
+            and company_data is not None
+            and company_data.is_active
+            and company_data.deleted_at is None
+        ):
             # 🛡️ Missão 4: Limpeza de Retorno (Anti-Pattern ORM Fix)
             # Evita expor o estado interno do SQLAlchemy (__dict__)
             company_dict = {

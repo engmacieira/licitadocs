@@ -137,6 +137,11 @@ def test_suspended_company_blocked_across_endpoints(client, db_session):
     # Dashboard do cliente
     assert client.get(f"/dashboard/client/stats?company_id={company.id}", headers=owner_headers).status_code == status.HTTP_403_FORBIDDEN
 
+    # Listagem /users/me/companies não deve expor empresas suspensas
+    my_companies_resp = client.get("/users/me/companies", headers=owner_headers)
+    assert my_companies_resp.status_code == status.HTTP_200_OK
+    assert all(c["id"] != company.id for c in my_companies_resp.json())
+
 
 def test_viewer_cannot_upload_delete_or_create_emission_request(client, db_session, monkeypatch):
     """Membro VIEWER não pode fazer upload, deletar documento ou criar pedido de emissão."""
