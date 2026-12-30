@@ -176,10 +176,25 @@ async def upload_document(
     elif not final_company_id:
         raise HTTPException(status_code=400, detail="Admins devem enviar o ID da empresa destino.")
 
-    # ✅ CORREÇÃO - PASSO A: Definir se é upload de cliente antes de salvar o arquivo
-    is_client = is_client_upload if is_client_upload is not None else (current_user.role != UserRole.ADMIN.value)
+    # Blindagem de proveniência e aprovação: apenas ADMIN pode enviar documentos oficiais
+    # (is_client_upload=False) ou definir status de aprovação manualmente.
+    is_admin = current_user.role == UserRole.ADMIN.value
+    if not is_admin:
+        if is_client_upload is False:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Apenas administradores podem enviar documentos oficiais do cofre.",
+            )
+        if status is not None:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Apenas administradores podem definir o status de aprovação de documentos.",
+            )
+        is_client = True
+    else:
+        is_client = is_client_upload if is_client_upload is not None else False
     
-    # ✅ CORREÇÃO - PASSO B: Mapear dinamicamente o nome exato dos seus buckets do Supabase
+    # Mapear dinamicamente o nome exato dos buckets do Supabase
     bucket_name = "documentos-usuarios" if is_client else "cofre-digital"
 
     # TRATAMENTO DO ARQUIVO (Usando o nosso File Helper)
@@ -233,15 +248,14 @@ async def upload_document(
                     pass
             raise HTTPException(status_code=500, detail=str(e))
             
-        # ---> CORREÇÃO DO BUG 1 AQUI <---
-        # Aplica o status customizado na certidão estruturada e salva no banco
-        if status:
+        # Aplica o status customizado na certidão estruturada (exclusivo ADMIN)
+        if is_admin and status:
             cert.status = status
             db.commit()
             db.refresh(cert)
 
         # Automação de Alertas
-        if status in ["error", "irregular"]:
+        if is_admin and status in ["error", "irregular"]:
             doc_type_obj = db.query(DocumentType).filter(DocumentType.id == type_id).first()
             cat_name = doc_type_obj.category.name if doc_type_obj and doc_type_obj.category else "Categoria Geral"
             doc_name = doc_type_obj.name if doc_type_obj else "Documento"
@@ -262,7 +276,7 @@ async def upload_document(
         return DocumentResponse(
             id=cert.id, filename=cert.filename, status=cert.status, created_at=cert.created_at,
             is_structured=True, type_id=type_id, authentication_code=authentication_code,
-            is_client_upload=False, company_id=str(cert.company_id)
+            is_client_upload=is_client, company_id=str(cert.company_id)
         )
             
     # 2. FLUXO: Documento Legado/Manual (Sem Type_ID)
@@ -277,11 +291,11 @@ async def upload_document(
                 is_client_upload=is_client 
             )
             
-            if status:
+            if is_admin and status:
                 doc.status = status
                 db.commit()
 
-            if status in ["error", "irregular"]:
+            if is_admin and status in ["error", "irregular"]:
                 alert_msg = MessageCreate(
                     subject=f"⚠️ Alerta de Irregularidade: {title}",
                     content=(

@@ -139,8 +139,8 @@ def test_upload_file_validations(client, auth_headers, test_company):
     )
     assert res_large.status_code == 413
 
-def test_upload_structured_with_alert(client, auth_headers, test_company, test_doc_type, db_session):
-    """Valida upload de certidão com status irregular e criação de alerta."""
+def test_upload_structured_with_alert(client, admin_headers, test_company, test_doc_type, db_session):
+    """Valida upload de certidão com status irregular e criação de alerta (ação administrativa)."""
     from app.repositories.message_repository import MessageRepository
     from unittest.mock import patch
     
@@ -159,7 +159,7 @@ def test_upload_structured_with_alert(client, auth_headers, test_company, test_d
                 "notes": "Falta assinatura"
             },
             files={"file": file},
-            headers=auth_headers
+            headers=admin_headers
         )
     
     assert response.status_code == 201

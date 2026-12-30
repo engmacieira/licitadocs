@@ -15,6 +15,7 @@ from app.models.user_model import User, UserCompanyLink, UserCompanyRole, UserRo
 
 # Repositórios
 from app.repositories.company_repository import CompanyRepository
+from app.repositories.document_repository import DocumentRepository
 from app.repositories.user_repository import UserRepository
 
 from app.schemas.company_schemas import (
@@ -145,6 +146,13 @@ def update_onboarding_step(
     elif step == "data":
         company.is_data_completed = True
     elif step == "contract":
+        if current_user.role != UserRole.ADMIN.value and not DocumentRepository.has_signed_contract_documents(
+            db, company_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="É necessário enviar o Contrato SaaS Assinado e a Procuração Assinada antes de concluir esta etapa.",
+            )
         company.is_contract_signed = True
     else:
         raise HTTPException(status_code=400, detail="Etapa de onboarding inválida.")
