@@ -85,9 +85,17 @@ export function CompanySubscriptionCard({
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
                             <AlertTriangle className="h-3.5 w-3.5" /> Inadimplente
                         </span>
+                    ) : statusLabel === 'canceled' || statusLabel === 'refunded' || statusLabel === 'expired' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            {statusLabel === 'canceled'
+                                ? 'Cancelada'
+                                : statusLabel === 'refunded'
+                                  ? 'Reembolsada'
+                                  : 'Expirada'}
+                        </span>
                     ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                            <Clock className="h-3.5 w-3.5" /> {statusLabel === 'canceled' ? 'Cancelada' : 'Pendente'}
+                            <Clock className="h-3.5 w-3.5" /> Pendente
                         </span>
                     )}
                     <Button
@@ -131,10 +139,14 @@ export function CompanySubscriptionCard({
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div className="md:col-span-2">
-                            <label className="text-xs font-medium text-slate-700 block mb-1">
+                            <label
+                                htmlFor="subscription-override-reason"
+                                className="text-xs font-medium text-slate-700 block mb-1"
+                            >
                                 Motivo (obrigatório)
                             </label>
                             <input
+                                id="subscription-override-reason"
                                 type="text"
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
@@ -143,10 +155,14 @@ export function CompanySubscriptionCard({
                             />
                         </div>
                         <div>
-                            <label className="text-xs font-medium text-slate-700 block mb-1">
+                            <label
+                                htmlFor="subscription-override-days"
+                                className="text-xs font-medium text-slate-700 block mb-1"
+                            >
                                 Vigência (dias)
                             </label>
                             <input
+                                id="subscription-override-days"
                                 type="number"
                                 min={1}
                                 max={3650}

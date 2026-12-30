@@ -8,7 +8,6 @@ Create Date: 2026-12-29 15:10:00.000000
 from typing import Sequence, Union
 
 from alembic import op
-import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
@@ -74,8 +73,23 @@ def upgrade() -> None:
     )
     op.execute(
         """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_name = 'payment_events'
+                  AND column_name = 'provider'
+            ) THEN
+                ALTER TABLE payment_events ADD COLUMN provider VARCHAR NOT NULL DEFAULT 'infinitepay';
+                ALTER TABLE payment_events ALTER COLUMN provider SET DEFAULT 'stripe';
+            END IF;
+        END $$;
+        """
+    )
+    op.execute(
+        """
         ALTER TABLE payment_events
-            ADD COLUMN IF NOT EXISTS provider VARCHAR NOT NULL DEFAULT 'stripe',
             ADD COLUMN IF NOT EXISTS stripe_event_id VARCHAR,
             ADD COLUMN IF NOT EXISTS stripe_session_id VARCHAR,
             ADD COLUMN IF NOT EXISTS stripe_payment_intent_id VARCHAR,

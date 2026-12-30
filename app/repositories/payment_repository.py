@@ -48,6 +48,20 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
         )
 
     @classmethod
+    def get_by_stripe_payment_intent_id(
+        cls,
+        db: Session,
+        stripe_payment_intent_id: str,
+    ) -> Optional[PaymentEvent]:
+        """Busca o evento mais recente vinculado a um stripe_payment_intent_id."""
+        return (
+            db.query(cls.model)
+            .filter(cls.model.stripe_payment_intent_id == stripe_payment_intent_id)
+            .order_by(cls.model.created_at.desc())
+            .first()
+        )
+
+    @classmethod
     def get_latest_receipt_url(cls, db: Session, company_id: str) -> Optional[str]:
         """Retorna a URL do comprovante mais recente da empresa, se houver."""
         event = (
@@ -81,6 +95,7 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
         receipt_url: Optional[str] = None,
         raw_payload: Optional[str] = None,
         processed_at: Optional[datetime] = None,
+        commit: bool = True,
     ) -> PaymentEvent:
         """Cria e persiste um novo evento de pagamento."""
         event = cls.model(
@@ -103,8 +118,11 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
         )
         try:
             db.add(event)
-            db.commit()
-            db.refresh(event)
+            if commit:
+                db.commit()
+                db.refresh(event)
+            else:
+                db.flush()
             return event
         except SQLAlchemyError as e:
             db.rollback()
@@ -148,6 +166,7 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
         stripe_customer_id: Optional[str] = None,
         subscription_current_period_end: Optional[datetime] = None,
         last_payment_at: Optional[datetime] = None,
+        commit: bool = True,
     ) -> Company:
         """Atualiza os campos de assinatura e status de pagamento da empresa."""
         if is_payment_active is not None:
@@ -168,12 +187,37 @@ class PaymentRepository(BaseRepository[PaymentEvent]):
             company.last_payment_at = last_payment_at
 
         try:
-            db.commit()
-            db.refresh(company)
+            if commit:
+                db.commit()
+                db.refresh(company)
+            else:
+                db.flush()
             return company
         except SQLAlchemyError as e:
             db.rollback()
             raise ValueError(f"Erro ao atualizar assinatura da empresa: {str(e)}")
+
+    @classmethod
+    def get_subscription_overview_rows(
+        cls,
+        db: Session,
+    ) -> List[Tuple[bool, Optional[str], Optional[str], int]]:
+        """Agrega contagens de empresas ativas por status/plano direto no banco sem teto fixo."""
+        return (
+            db.query(
+                Company.is_payment_active,
+                Company.subscription_status,
+                Company.subscription_plan,
+                func.count(Company.id),
+            )
+            .filter(Company.deleted_at.is_(None))
+            .group_by(
+                Company.is_payment_active,
+                Company.subscription_status,
+                Company.subscription_plan,
+            )
+            .all()
+        )
 
     @classmethod
     def list_events_paginated(

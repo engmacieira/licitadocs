@@ -34,14 +34,14 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
     const paginatedCompanies = companies.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
     const renderSubscriptionBadge = (company: Partial<Company>) => {
-        const status = (company.subscription_status || (company.is_payment_active ? 'active' : 'pending')).toLowerCase();
-        if (company.is_payment_active || status === 'active') {
+        if (company.is_payment_active) {
             return (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
                     Ativa
                 </span>
             );
         }
+        const status = (company.subscription_status || 'pending').toLowerCase();
         if (status === 'past_due') {
             return (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200">
@@ -49,10 +49,15 @@ export function CompaniesTable({ companies, loading }: CompaniesTableProps) {
                 </span>
             );
         }
-        if (status === 'canceled' || status === 'refunded') {
+        if (status === 'canceled' || status === 'refunded' || status === 'expired') {
+            const labels: Record<string, string> = {
+                canceled: 'Cancelada',
+                refunded: 'Reembolsada',
+                expired: 'Expirada',
+            };
             return (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                    {status === 'canceled' ? 'Cancelada' : 'Reembolsada'}
+                    {labels[status]}
                 </span>
             );
         }

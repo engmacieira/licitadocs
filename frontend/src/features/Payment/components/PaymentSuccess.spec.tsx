@@ -16,7 +16,7 @@ describe('PaymentSuccess Component', () => {
         render(<PaymentSuccess {...defaultProps} />);
         expect(screen.getByText(defaultProps.legalName)).toBeInTheDocument();
         expect(screen.getByText(/O pagamento foi confirmado e a conta da empresa/i)).toBeInTheDocument();
-        expect(screen.getByText(/Assinatura anual ativada com sucesso/i)).toBeInTheDocument();
+        expect(screen.getByText(/Assinatura ativada com sucesso/i)).toBeInTheDocument();
     });
 
     it('should call onGoToDashboard and render receipt link when provided', () => {

@@ -30,7 +30,7 @@ export function PaymentSuccess({ legalName, receiptUrl, onGoToDashboard }: Payme
 
                 <div className="p-4 bg-emerald-50 rounded-lg border border-emerald-100 mb-6">
                     <p className="text-sm text-emerald-800 font-medium">
-                        Assinatura anual ativada com sucesso.
+                        Assinatura ativada com sucesso.
                     </p>
                 </div>
 

@@ -35,58 +35,79 @@ export function PaymentSuccessOrchestrator() {
     const [receiptUrl, setReceiptUrl] = useState<string | null>(queryReceiptUrl);
     const [isPolling, setIsPolling] = useState(false);
     const pollAttemptsRef = useRef(0);
+    const requestGenRef = useRef(0);
+    const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const checkStatusOnce = useCallback(async (): Promise<VerificationState> => {
-        if (!companyId) {
-            setVerificationState('error');
-            return 'error';
+    const clearPollTimer = useCallback(() => {
+        if (pollTimerRef.current) {
+            clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
         }
+    }, []);
 
-        try {
-            const response = await paymentService.getStatus(companyId);
-            if (response.latest_receipt_url) {
-                setReceiptUrl(response.latest_receipt_url);
+    const checkStatusOnce = useCallback(
+        async (gen: number): Promise<VerificationState | 'stale'> => {
+            if (!companyId) {
+                if (gen === requestGenRef.current) {
+                    setVerificationState('error');
+                }
+                return 'error';
             }
-            if (response.is_payment_active) {
-                setVerificationState('confirmed');
-                await reloadContext().catch(() => undefined);
-                return 'confirmed';
+
+            try {
+                const response = await paymentService.getStatus(companyId);
+                if (gen !== requestGenRef.current) return 'stale';
+
+                if (response.latest_receipt_url) {
+                    setReceiptUrl(response.latest_receipt_url);
+                }
+                if (response.is_payment_active) {
+                    clearPollTimer();
+                    setIsPolling(false);
+                    setVerificationState('confirmed');
+                    await reloadContext().catch(() => undefined);
+                    return 'confirmed';
+                }
+                setVerificationState('pending');
+                return 'pending';
+            } catch (error) {
+                if (gen !== requestGenRef.current) return 'stale';
+                console.error(error);
+                setIsPolling(false);
+                setVerificationState('error');
+                toast.error('Erro ao verificar pagamento', {
+                    description: 'Não foi possível consultar o status da sua assinatura.',
+                });
+                return 'error';
             }
-            setVerificationState('pending');
-            return 'pending';
-        } catch (error) {
-            console.error(error);
-            setVerificationState('error');
-            toast.error('Erro ao verificar pagamento', {
-                description: 'Não foi possível consultar o status da sua assinatura.',
-            });
-            return 'error';
-        }
-    }, [companyId, reloadContext]);
+        },
+        [companyId, reloadContext, clearPollTimer],
+    );
 
     const handleManualVerify = useCallback(async () => {
+        clearPollTimer();
+        setIsPolling(false);
+        const gen = ++requestGenRef.current;
         setVerificationState('loading');
-        await checkStatusOnce();
-    }, [checkStatusOnce]);
+        await checkStatusOnce(gen);
+    }, [checkStatusOnce, clearPollTimer]);
 
     useEffect(() => {
         if (authLoading || !companyId) {
             return;
         }
 
-        let cancelled = false;
-        let timerId: ReturnType<typeof setTimeout> | null = null;
         pollAttemptsRef.current = 0;
 
         const poll = async () => {
-            if (cancelled) return;
-            const state = await checkStatusOnce();
-            if (cancelled) return;
+            const gen = ++requestGenRef.current;
+            const state = await checkStatusOnce(gen);
+            if (state === 'stale' || gen !== requestGenRef.current) return;
 
             if (state === 'pending' && mode !== 'sandbox' && pollAttemptsRef.current < MAX_POLL_ATTEMPTS) {
                 pollAttemptsRef.current += 1;
                 setIsPolling(true);
-                timerId = setTimeout(poll, POLL_INTERVAL_MS);
+                pollTimerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
             } else {
                 setIsPolling(false);
             }
@@ -95,12 +116,10 @@ export function PaymentSuccessOrchestrator() {
         poll();
 
         return () => {
-            cancelled = true;
-            if (timerId) {
-                clearTimeout(timerId);
-            }
+            requestGenRef.current += 1;
+            clearPollTimer();
         };
-    }, [authLoading, companyId, mode, checkStatusOnce]);
+    }, [authLoading, companyId, mode, checkStatusOnce, clearPollTimer]);
 
     const effectiveVerificationState: VerificationState = !authLoading && !companyId ? 'error' : verificationState;
 

@@ -55,39 +55,42 @@ description: Diretrizes para prospecção de leads via PNCP (CRM administrativo 
    - `frontend/src/pages/Admin/Leads/` concentra `AdminLeadsPage`, `SyncLeadsModal`, `ContactLeadModal` e `leadFormatters.ts` diretamente em `pages/`.
    - **Registro explícito:** `pages/Admin/Leads/` ainda não foi migrado para `frontend/src/features/`.
 
-### Parte B: Pagamentos & Infinite Pay
-1. **Autorização de Rotas (`/payments`):**
+### Parte B: Pagamentos & Stripe
+1. **Autorização de Rotas (`/payments` e `/admin/payments`):**
+   - `GET /payments/plans`: público, lê a tabela oficial em `app/core/pricing.py` (`annual_price_brl` e `monthly_price_brl`).
    - `POST /payments/checkout`: exige `verify_company_access(..., required_role=UserCompanyRole.MASTER.value)` (ou `ADMIN`).
    - `GET /payments/status/{company_id}`: exige `verify_company_access`.
-   - `POST /payments/webhook/infinitepay`: público, validado por assinatura/segredo.
+   - `POST /payments/webhook/stripe`: público, validado via `Stripe-Signature` (`stripe.Webhook.construct_event`).
+   - `GET /admin/payments/overview`, `GET /admin/payments/events` e `PATCH /admin/companies/{company_id}/subscription`: exigem `require_role([UserRole.ADMIN.value])`.
 2. **Checkout Real vs. Sandbox (`PaymentService.create_checkout`):**
-   - Gera `order_nsu = f"licita-{company_id[:8]}-{uuid4().hex[:12]}"` e usa `PLAN_PRICING_CENTS` (`PRO`: 19900 mensal / 199000 anual; `ENTERPRISE`: 49900 mensal / 499000 anual).
-   - Com `INFINITEPAY_ENABLED=true` e `INFINITEPAY_HANDLE`, envia `POST {INFINITEPAY_API_URL}/invoices/public/checkout/links`.
-   - Sem integração habilitada: retorna `503` se `ENV == "production"`, ou URL sandbox (`/payment/success?order_nsu=...&mode=sandbox`) em `dev`/`test`.
-3. **Autenticação de Webhook (`verify_webhook_signature`):**
-   - Aceita HMAC-SHA256 em `X-InfinitePay-Signature` (com ou sem `sha256=`), `X-Webhook-Secret` ou `Authorization: Bearer` contra `INFINITEPAY_WEBHOOK_SECRET`.
-   - Segredo vazio só é aceito quando `ENV != "production"`.
+   - Usa `app/core/pricing.py` como fonte única da verdade (`PLAN_PRICING`), gera `order_nsu` e executa `stripe.Customer.create` + `stripe.checkout.Session.create` via `asyncio.to_thread` (com `STRIPE_TIMEOUT_SECONDS`).
+   - Com `STRIPE_ENABLED=true` e `STRIPE_SECRET_KEY`, cria sessão em `mode="payment"` deixando os métodos (Cartão/PIX) gerenciados pelo Dashboard Stripe (sem `payment_method_types`, removido na API `2026-12-16.endive`).
+   - Sem integração habilitada: retorna `503` se `ENV == "production"`, ou URL sandbox (`/payment/success?session_id=...&order_nsu=...&mode=sandbox`) em `dev`/`test`.
+3. **Autenticação de Webhook (`verify_and_parse_webhook`):**
+   - Valida `Stripe-Signature` contra `STRIPE_WEBHOOK_SECRET` usando `stripe.Webhook.construct_event(...)` e retorna `event.to_dict()`.
+   - Segredo vazio é rejeitado com `401` em `ENV == "production"`.
 4. **Idempotência e Auditoria (`PaymentEvent`):**
-   - `payment_events` (sem `SoftDeleteMixin`) exige `idempotency_key` única (`checkout:{order_nsu}` no checkout; `webhook:{id}` ou `webhook:{order_nsu}:{transaction_nsu}:{status}` no webhook).
+   - `payment_events` (sem `SoftDeleteMixin`) exige `idempotency_key` única (`checkout:{order_nsu}`, `stripe:{event_id}` ou `admin:{company_id}:{uuid}`).
    - Eventos repetidos retornam `{"status": "already_processed", "idempotent": True}`.
-5. **Ciclo de Assinatura (`process_webhook`):**
-   - Resolve a `Company` por `payload.company_id`, evento prévio via `order_nsu` ou `Company.subscription_external_id`.
-   - Status em `ACTIVATION_STATUSES` ativam `is_payment_active=True` e somam 30 dias (`monthly`) ou 365 dias (`annual`) em `subscription_current_period_end`.
-   - Status em `DEACTIVATION_STATUS_MAP` definem `is_payment_active=False` e atualizam `subscription_status`.
-6. **Frontend (`features/Payment/`):**
-   - `PaymentOrchestrator` cria checkout (`PRO`, `annual`) e redireciona para URL externa (`window.location.assign`) ou rota sandbox (`navigate`).
-   - `PaymentSuccessOrchestrator` lê `order_nsu`/`mode`, consulta `paymentService.getStatus` e chama `reloadContext()` ao confirmar.
+5. **Ciclo de Assinatura (`process_stripe_webhook`):**
+   - Resolve a `Company` por `client_reference_id`, `metadata.company_id`, `stripe_session_id`, `order_nsu`, `stripe_customer_id`, `stripe_payment_intent_id` ou `subscription_external_id`.
+   - `checkout.session.completed` (`payment_status == "paid"`), `checkout.session.async_payment_succeeded` (PIX) e `invoice.paid` ativam `is_payment_active=True` e somam `365` dias (`annual`) ou `30` dias (`monthly`).
+   - `async_payment_failed`/`invoice.payment_failed` marcam `past_due`; `customer.subscription.deleted` marca `canceled`; `charge.refunded`/`charge.dispute.created` marcam `refunded`.
+6. **Frontend (`features/Payment/` e `features/AdminPayments/`):**
+   - `PaymentOrchestrator` busca `GET /payments/plans`, cria checkout e redireciona (`window.location.assign` ou `navigate`).
+   - `PaymentSuccessOrchestrator` faz polling automático com descarte de respostas obsoletas e chama `reloadContext()` ao confirmar.
+   - `AdminPaymentsOrchestrator` (`/admin/payments`) e `CompanySubscriptionCard` exibem KPIs, carteira, eventos paginados e ajuste manual auditado.
 
 ## Armadilhas, Legados e O Que Evitar
 - **Parte A — Estrutura Frontend:** não procure ou crie imports em `features/AdminLeads/`; a implementação ativa reside em `frontend/src/pages/Admin/Leads/`.
 - **Parte A — Dependência de PostgreSQL:** `_build_cooldown_expressions` usa `func.make_interval`, incompatível com SQLite; nunca altere o driver de testes para SQLite.
 - **Parte A — Histórico Anti-SPAM:** nunca limpe ou sobrescreva campos de contato durante `upsert_from_pncp`.
-- **Parte B — Componente Legado:** `MockPaymentForm.tsx` (e `MockPaymentForm.spec.tsx`) em `frontend/src/features/Payment/components/` é placeholder visual legado e **não é utilizado** por `PaymentOrchestrator.tsx`.
-- **Parte B — Payload Flexível e Segurança:** `InfinitePayWebhookPayload` usa `ConfigDict(extra="allow")` por variações de campos da Infinite Pay; não remova `extra="allow"` nem desabilite `INFINITEPAY_WEBHOOK_SECRET` em produção.
+- **Parte B — SDK Stripe v17:** `StripeObject` (`Session`, `Event`, `Customer`) não suporta `.get()` nem `dict(obj)`; use `obj.to_dict()` ou indexação `obj["id"]`.
+- **Parte B — Segurança:** nunca libere `step == "payment"` em `PATCH /companies/{company_id}/onboarding-step` para usuários não-`ADMIN`, nem desabilite `STRIPE_WEBHOOK_SECRET` em produção.
 - **Notificações (`sonner`):** proibido usar `toast.warning()` (inexistente no `sonner`); use `toast()` para avisos e `toast.error()` para falhas.
 
 ## Checklist de Validação Antes de Concluir
 - [ ] **Parte A:** validar que `PncpLeadUpsert` rejeita CNPJs inválidos e que `upsert_from_pncp` preserva `last_contacted_at`, `contact_count` e `spam_cooldown_days`.
 - [ ] **Parte A:** testar `GET /admin/leads` com filtros `ready`, `cooldown` e `never_contacted` em PostgreSQL e rodar `frontend/src/pages/Admin/Leads/index.test.tsx`.
-- [ ] **Parte B:** validar `create_checkout` (sandbox e mock HTTP Infinite Pay) e `process_webhook` (ativação, desativação e retorno `already_processed` na segunda chamada).
-- [ ] **Parte B:** confirmar HTTP `401` para webhook com assinatura inválida e executar `PaymentOrchestrator.spec.tsx` e `PaymentSuccess.spec.tsx` no Vitest.
+- [ ] **Parte B:** validar `GET /payments/plans`, `create_checkout` (sandbox e mock Stripe), `process_stripe_webhook` (ativação, PIX, disputa/reembolso e idempotência) e endpoints `/admin/payments/*`.
+- [ ] **Parte B:** confirmar HTTP `401` para webhook com assinatura inválida, HTTP `403` para bypass `step=payment` por não-`ADMIN` e executar testes Vitest (`Payment`, `CompanyDetails`, `paymentService`).

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, AlertCircle, MessageSquareShare } from 'lucide-react';
@@ -41,6 +41,7 @@ export function CompanyDetailsOrchestrator() {
     // --- ESTADOS DE MODERAÇÃO [US-2905 / US-2907] ---
     const [pendingNotes, setPendingNotes] = useState("");
     const [isSavingModeration, setIsSavingModeration] = useState(false);
+    const eventsRequestIdRef = useRef(0);
 
     /**
      * Carrega os dados da empresa e os documentos em paralelo.
@@ -151,9 +152,14 @@ export function CompanyDetailsOrchestrator() {
                 : prev,
         );
         if (id) {
+            const reqId = ++eventsRequestIdRef.current;
             paymentService
                 .getAdminEvents({ company_id: id, limit: 10 })
-                .then((res) => setPaymentEvents(res.items))
+                .then((res) => {
+                    if (reqId === eventsRequestIdRef.current) {
+                        setPaymentEvents(res.items);
+                    }
+                })
                 .catch(() => undefined);
         }
     };

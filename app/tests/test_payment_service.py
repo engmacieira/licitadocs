@@ -135,6 +135,7 @@ def test_process_stripe_webhook_activation_idempotency_and_refund(db_session, te
                 "object": "checkout.session",
                 "payment_status": "paid",
                 "customer": "cus_001",
+                "payment_intent": "pi_test_001",
                 "client_reference_id": test_company.id,
                 "amount_total": PLAN_PRICING["PRO"].annual_price_cents,
                 "currency": "brl",
@@ -193,22 +194,22 @@ def test_process_stripe_webhook_activation_idempotency_and_refund(db_session, te
     db_session.refresh(test_company)
     assert test_company.subscription_current_period_end > first_period_end + timedelta(days=300)
 
-    # Reembolso desativa assinatura
-    refund_event = {
-        "id": "evt_refund_003",
-        "type": "charge.refunded",
+    # Reembolso/disputa resolvido apenas pelo payment_intent (sem customer/metadata) desativa assinatura
+    dispute_event = {
+        "id": "evt_dispute_003",
+        "type": "charge.dispute.created",
         "data": {
             "object": {
-                "id": "ch_001",
-                "object": "charge",
-                "customer": "cus_001",
+                "id": "dp_001",
+                "object": "dispute",
+                "payment_intent": "pi_test_001",
                 "amount": PLAN_PRICING["PRO"].annual_price_cents,
                 "currency": "brl",
             }
         },
     }
-    res_refund = PaymentService.process_stripe_webhook(db_session, refund_event, b"{}")
-    assert res_refund["is_payment_active"] is False
+    res_dispute = PaymentService.process_stripe_webhook(db_session, dispute_event, b"{}")
+    assert res_dispute["is_payment_active"] is False
     db_session.refresh(test_company)
     assert test_company.is_payment_active is False
     assert test_company.subscription_status == "refunded"

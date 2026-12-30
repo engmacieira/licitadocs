@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     CreditCard,
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { companyService } from '../../services/companyService';
+import api from '../../services/api';
 import { paymentService } from '../../services/paymentService';
 import type {
     AdminPaymentEvent,
@@ -24,6 +24,25 @@ import type {
 import { StatsCard } from '../../components/ui/StatsCard';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
+
+const EVENTS_PER_PAGE = 50;
+const COMPANIES_PAGE_SIZE = 500;
+
+async function fetchAllAdminCompanies(): Promise<Company[]> {
+    const all: Company[] = [];
+    let skip = 0;
+    while (true) {
+        const { data } = await api.get<Company[]>('/admin/companies', {
+            params: { skip, limit: COMPANIES_PAGE_SIZE },
+        });
+        all.push(...data);
+        if (data.length < COMPANIES_PAGE_SIZE) {
+            break;
+        }
+        skip += COMPANIES_PAGE_SIZE;
+    }
+    return all;
+}
 
 function formatCurrencyFromCents(cents?: number | null): string {
     const value = (cents ?? 0) / 100;
@@ -42,14 +61,14 @@ function formatDateTime(value?: string | null): string {
 }
 
 function renderSubscriptionBadge(isActive?: boolean, status?: string | null) {
-    const normalized = (status || (isActive ? 'active' : 'pending')).toLowerCase();
-    if (isActive || normalized === 'active') {
+    if (isActive) {
         return (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
                 <CheckCircle2 className="w-3 h-3" /> Ativa
             </span>
         );
     }
+    const normalized = (status || 'pending').toLowerCase();
     if (normalized === 'past_due') {
         return (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200">
@@ -78,45 +97,114 @@ function renderSubscriptionBadge(isActive?: boolean, status?: string | null) {
 
 /**
  * Orquestrador da tela administrativa Financeiro & Assinaturas (/admin/payments).
- * Exibe KPIs de receita/assinaturas, carteira filtrável por status de pagamento
- * e trilha de eventos/webhooks Stripe.
+ * Exibe KPIs de receita/assinaturas, carteira completa filtrável por status de pagamento
+ * e trilha paginada de eventos/webhooks Stripe.
  */
 export function AdminPaymentsOrchestrator() {
     const navigate = useNavigate();
 
     const [loading, setLoading] = useState(true);
+    const [eventsLoading, setEventsLoading] = useState(false);
     const [overview, setOverview] = useState<AdminPaymentOverview | null>(null);
     const [companies, setCompanies] = useState<Company[]>([]);
     const [events, setEvents] = useState<AdminPaymentEvent[]>([]);
     const [eventsTotal, setEventsTotal] = useState(0);
+    const [eventsPage, setEventsPage] = useState(1);
 
     const [activeTab, setActiveTab] = useState<'subscriptions' | 'events'>('subscriptions');
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
 
-    const loadData = async () => {
-        setLoading(true);
+    const loadGenerationRef = useRef(0);
+
+    const fetchAllData = useCallback(async (page: number) => {
+        const gen = ++loadGenerationRef.current;
         try {
             const [overviewData, companiesData, eventsData] = await Promise.all([
                 paymentService.getAdminOverview(),
-                companyService.getAll(),
-                paymentService.getAdminEvents({ limit: 50 }),
+                fetchAllAdminCompanies(),
+                paymentService.getAdminEvents({
+                    skip: (page - 1) * EVENTS_PER_PAGE,
+                    limit: EVENTS_PER_PAGE,
+                }),
             ]);
+            if (gen !== loadGenerationRef.current) return;
             setOverview(overviewData);
             setCompanies(companiesData);
             setEvents(eventsData.items);
             setEventsTotal(eventsData.total);
         } catch (error) {
+            if (gen !== loadGenerationRef.current) return;
             console.error(error);
             toast.error('Erro ao carregar dados financeiros.');
         } finally {
-            setLoading(false);
+            if (gen === loadGenerationRef.current) {
+                setLoading(false);
+                setEventsLoading(false);
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        const gen = ++loadGenerationRef.current;
+        Promise.all([
+            paymentService.getAdminOverview(),
+            fetchAllAdminCompanies(),
+            paymentService.getAdminEvents({ skip: 0, limit: EVENTS_PER_PAGE }),
+        ])
+            .then(([overviewData, companiesData, eventsData]) => {
+                if (!active || gen !== loadGenerationRef.current) return;
+                setOverview(overviewData);
+                setCompanies(companiesData);
+                setEvents(eventsData.items);
+                setEventsTotal(eventsData.total);
+            })
+            .catch((error) => {
+                if (!active || gen !== loadGenerationRef.current) return;
+                console.error(error);
+                toast.error('Erro ao carregar dados financeiros.');
+            })
+            .finally(() => {
+                if (active && gen === loadGenerationRef.current) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const handleRefresh = () => {
+        setLoading(true);
+        fetchAllData(eventsPage);
+    };
+
+    const handleEventsPageChange = async (nextPage: number) => {
+        setEventsPage(nextPage);
+        setEventsLoading(true);
+        const gen = ++loadGenerationRef.current;
+        try {
+            const eventsData = await paymentService.getAdminEvents({
+                skip: (nextPage - 1) * EVENTS_PER_PAGE,
+                limit: EVENTS_PER_PAGE,
+            });
+            if (gen !== loadGenerationRef.current) return;
+            setEvents(eventsData.items);
+            setEventsTotal(eventsData.total);
+        } catch (error) {
+            if (gen !== loadGenerationRef.current) return;
+            console.error(error);
+            toast.error('Erro ao carregar página de eventos.');
+        } finally {
+            if (gen === loadGenerationRef.current) {
+                setEventsLoading(false);
+            }
         }
     };
 
-    useEffect(() => {
-        loadData();
-    }, []);
+    const totalEventPages = Math.max(1, Math.ceil(eventsTotal / EVENTS_PER_PAGE));
 
     const filteredCompanies = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
@@ -144,7 +232,7 @@ export function AdminPaymentsOrchestrator() {
                         Acompanhamento de cobranças Stripe, vigência das empresas e eventos de webhook.
                     </p>
                 </div>
-                <Button variant="outline" onClick={loadData} disabled={loading}>
+                <Button variant="outline" onClick={handleRefresh} disabled={loading}>
                     <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                     Atualizar
                 </Button>
@@ -239,6 +327,7 @@ export function AdminPaymentsOrchestrator() {
                                 { id: 'pending', label: 'Pendentes' },
                                 { id: 'past_due', label: 'Inadimplentes' },
                                 { id: 'canceled', label: 'Canceladas' },
+                                { id: 'refunded', label: 'Reembolsadas' },
                             ].map((opt) => (
                                 <button
                                     key={opt.id}
@@ -328,7 +417,7 @@ export function AdminPaymentsOrchestrator() {
             ) : (
                 /* Tabela de Eventos e Webhooks */
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                    {loading ? (
+                    {loading || eventsLoading ? (
                         <div className="p-6 space-y-3">
                             {[1, 2, 3, 4].map((i) => (
                                 <Skeleton key={i} className="h-12 w-full rounded-lg" />
@@ -339,66 +428,97 @@ export function AdminPaymentsOrchestrator() {
                             Nenhum evento de pagamento registrado ainda.
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-slate-100">
-                                <thead className="bg-slate-50/50">
-                                    <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Data</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Empresa</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Provedor</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Evento</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Valor</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                                        <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Recibo</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {events.map((ev) => (
-                                        <tr key={ev.id} className="hover:bg-slate-50">
-                                            <td className="px-6 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                {formatDateTime(ev.created_at)}
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap">
-                                                <div className="text-sm font-medium text-slate-900">
-                                                    {ev.company_name || '—'}
-                                                </div>
-                                                {ev.company_cnpj && (
-                                                    <div className="text-xs text-slate-400 font-mono">{ev.company_cnpj}</div>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap">
-                                                <span className="px-2 py-0.5 text-xs font-medium rounded bg-slate-100 text-slate-700">
-                                                    {ev.provider}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap text-xs font-mono text-slate-700">
-                                                {ev.event_type}
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap text-sm font-medium text-slate-900">
-                                                {ev.amount_cents != null ? formatCurrencyFromCents(ev.amount_cents) : '—'}
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap text-xs font-medium text-slate-700">
-                                                {ev.status}
-                                            </td>
-                                            <td className="px-6 py-3 whitespace-nowrap text-right">
-                                                {ev.receipt_url ? (
-                                                    <a
-                                                        href={ev.receipt_url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
-                                                    >
-                                                        Ver <ExternalLink className="h-3 w-3" />
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-xs text-slate-300">—</span>
-                                                )}
-                                            </td>
+                        <>
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-slate-100">
+                                    <thead className="bg-slate-50/50">
+                                        <tr>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Data</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Empresa</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Provedor</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Evento</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Valor</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                                            <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Recibo</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {events.map((ev) => (
+                                            <tr key={ev.id} className="hover:bg-slate-50">
+                                                <td className="px-6 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                    {formatDateTime(ev.created_at)}
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap">
+                                                    <div className="text-sm font-medium text-slate-900">
+                                                        {ev.company_name || '—'}
+                                                    </div>
+                                                    {ev.company_cnpj && (
+                                                        <div className="text-xs text-slate-400 font-mono">{ev.company_cnpj}</div>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap">
+                                                    <span className="px-2 py-0.5 text-xs font-medium rounded bg-slate-100 text-slate-700">
+                                                        {ev.provider}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap text-xs font-mono text-slate-700">
+                                                    {ev.event_type}
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap text-sm font-medium text-slate-900">
+                                                    {ev.amount_cents != null ? formatCurrencyFromCents(ev.amount_cents) : '—'}
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap text-xs font-medium text-slate-700">
+                                                    {ev.status}
+                                                </td>
+                                                <td className="px-6 py-3 whitespace-nowrap text-right">
+                                                    {ev.receipt_url ? (
+                                                        <a
+                                                            href={ev.receipt_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+                                                        >
+                                                            Ver <ExternalLink className="h-3 w-3" />
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-300">—</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {totalEventPages > 1 && (
+                                <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                                    <div className="text-xs text-slate-500">
+                                        Página <span className="font-semibold">{eventsPage}</span> de{' '}
+                                        <span className="font-semibold">{totalEventPages}</span> ({eventsTotal} eventos)
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={eventsPage <= 1 || eventsLoading}
+                                            onClick={() => handleEventsPageChange(eventsPage - 1)}
+                                            className="bg-white"
+                                        >
+                                            Anterior
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={eventsPage >= totalEventPages || eventsLoading}
+                                            onClick={() => handleEventsPageChange(eventsPage + 1)}
+                                            className="bg-white"
+                                        >
+                                            Próximo
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
                 </div>
             )}

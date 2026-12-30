@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CompanyDetailsOrchestrator } from './CompanyDetailsOrchestrator';
 import { companyService } from '../../services/companyService';
 import { documentService } from '../../services/documentService';
+import { paymentService } from '../../services/paymentService';
 import { toast } from 'sonner';
 
 // Mocks
@@ -18,6 +19,13 @@ vi.mock('../../services/companyService', () => ({
 vi.mock('../../services/documentService', () => ({
     documentService: {
         getAll: vi.fn()
+    }
+}));
+
+vi.mock('../../services/paymentService', () => ({
+    paymentService: {
+        getAdminEvents: vi.fn(),
+        adminUpdateSubscription: vi.fn(),
     }
 }));
 
@@ -47,6 +55,12 @@ describe('CompanyDetailsOrchestrator', () => {
         (companyService.getById as any).mockResolvedValue(mockCompany);
         (documentService.getAll as any).mockResolvedValue(mockDocuments);
         (companyService.update as any).mockResolvedValue({ ...mockCompany, is_admin_verified: true });
+        vi.mocked(paymentService.getAdminEvents).mockResolvedValue({
+            items: [],
+            total: 0,
+            skip: 0,
+            limit: 10,
+        });
     });
 
     // Função utilitária para renderizar o componente dentro de um Router providenciando o :id na URL

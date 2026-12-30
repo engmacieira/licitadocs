@@ -7,6 +7,7 @@ processamento idempotente e visão administrativa financeira.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -14,6 +15,7 @@ from uuid import uuid4
 
 import stripe
 from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -79,14 +81,18 @@ class PaymentService:
     @staticmethod
     def _configure_stripe_client() -> None:
         stripe.api_key = settings.STRIPE_SECRET_KEY
+        stripe.default_http_client = stripe.RequestsClient(
+            timeout=settings.STRIPE_TIMEOUT_SECONDS
+        )
 
     @classmethod
-    def _ensure_stripe_customer(cls, company: Company) -> str:
-        """Retorna o stripe_customer_id existente ou cria um Customer no Stripe."""
+    async def _ensure_stripe_customer(cls, company: Company) -> str:
+        """Retorna o stripe_customer_id existente ou cria um Customer no Stripe fora do event loop."""
         if company.stripe_customer_id:
             return company.stripe_customer_id
 
-        customer = stripe.Customer.create(
+        customer = await asyncio.to_thread(
+            stripe.Customer.create,
             name=company.razao_social,
             email=company.email_corporativo or None,
             metadata={
@@ -140,7 +146,7 @@ class PaymentService:
             )
 
             try:
-                stripe_customer_id = cls._ensure_stripe_customer(company)
+                stripe_customer_id = await cls._ensure_stripe_customer(company)
 
                 if (
                     settings.STRIPE_PRICE_PRO_ANNUAL
@@ -165,7 +171,8 @@ class PaymentService:
                         }
                     ]
 
-                session = stripe.checkout.Session.create(
+                session = await asyncio.to_thread(
+                    stripe.checkout.Session.create,
                     mode="payment",
                     customer=stripe_customer_id,
                     line_items=line_items,
@@ -194,6 +201,8 @@ class PaymentService:
             session_data = session.to_dict() if hasattr(session, "to_dict") else dict(session)
             checkout_url = session_data.get("url")
             session_id = str(session_data.get("id") or "")
+            if session_data.get("amount_total") is not None:
+                amount_cents = int(session_data["amount_total"])
             if not checkout_url or not session_id:
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
@@ -341,6 +350,14 @@ class PaymentService:
             company = PaymentRepository.get_company_by_stripe_customer_id(db, str(customer_id))
             if company:
                 return company
+
+        payment_intent_id = data_object.get("payment_intent")
+        if payment_intent_id:
+            prior = PaymentRepository.get_by_stripe_payment_intent_id(db, str(payment_intent_id))
+            if prior and prior.company_id:
+                company = CompanyRepository.get_by_id(db, prior.company_id)
+                if company:
+                    return company
 
         subscription_id = data_object.get("subscription")
         if subscription_id:
@@ -546,9 +563,10 @@ class PaymentService:
 
     @classmethod
     def get_admin_overview(cls, db: Session) -> AdminPaymentOverviewResponse:
-        """Calcula KPIs consolidados de assinaturas e receita para o Painel Admin."""
-        companies = CompanyRepository.get_all(db, skip=0, limit=5000)
+        """Calcula KPIs consolidados de assinaturas e receita direto no banco."""
+        rows = PaymentRepository.get_subscription_overview_rows(db)
 
+        total_companies = 0
         active = 0
         pending = 0
         past_due = 0
@@ -556,26 +574,28 @@ class PaymentService:
         refunded = 0
         estimated_annual_cents = 0
 
-        for company in companies:
-            sub_status = (company.subscription_status or "pending").lower()
-            if company.is_payment_active:
-                active += 1
-                plan_cfg = get_plan_pricing(company.subscription_plan)
-                estimated_annual_cents += plan_cfg.annual_price_cents
+        for is_payment_active, sub_status_raw, sub_plan, count in rows:
+            qty = int(count or 0)
+            total_companies += qty
+            sub_status = (sub_status_raw or "pending").lower()
+            if is_payment_active:
+                active += qty
+                plan_cfg = get_plan_pricing(sub_plan)
+                estimated_annual_cents += plan_cfg.annual_price_cents * qty
             elif sub_status == "past_due":
-                past_due += 1
+                past_due += qty
             elif sub_status == "canceled":
-                canceled += 1
+                canceled += qty
             elif sub_status == "refunded":
-                refunded += 1
+                refunded += qty
             else:
-                pending += 1
+                pending += qty
 
         estimated_mrr_cents = estimated_annual_cents // 12
         confirmed_month_cents = PaymentRepository.get_confirmed_revenue_month_cents(db)
 
         return AdminPaymentOverviewResponse(
-            total_companies=len(companies),
+            total_companies=total_companies,
             active_subscriptions=active,
             pending_subscriptions=pending,
             past_due_subscriptions=past_due,
@@ -671,36 +691,47 @@ class PaymentService:
             period_end = now + timedelta(days=days) if days > 0 else period_end
             last_payment_at = now
 
-        PaymentRepository.update_company_subscription(
-            db,
-            company,
-            is_payment_active=payload.is_payment_active,
-            subscription_status=normalized_status,
-            subscription_plan=(payload.subscription_plan or company.subscription_plan or DEFAULT_PLAN_CODE).upper(),
-            subscription_current_period_end=period_end,
-            last_payment_at=last_payment_at,
-        )
+        try:
+            PaymentRepository.update_company_subscription(
+                db,
+                company,
+                is_payment_active=payload.is_payment_active,
+                subscription_status=normalized_status,
+                subscription_plan=(payload.subscription_plan or company.subscription_plan or DEFAULT_PLAN_CODE).upper(),
+                subscription_current_period_end=period_end,
+                last_payment_at=last_payment_at,
+                commit=False,
+            )
 
-        PaymentRepository.create_event(
-            db=db,
-            company_id=company.id,
-            provider="manual_admin",
-            idempotency_key=f"admin:{company.id}:{uuid4().hex}",
-            event_type="admin_subscription_override",
-            status=normalized_status,
-            amount_cents=0,
-            raw_payload=json.dumps(
-                {
-                    "admin_id": admin_user.id,
-                    "admin_email": admin_user.email,
-                    "is_payment_active": payload.is_payment_active,
-                    "subscription_status": normalized_status,
-                    "subscription_plan": company.subscription_plan,
-                    "period_days": payload.period_days,
-                    "reason": payload.reason,
-                }
-            ),
-            processed_at=now,
-        )
+            PaymentRepository.create_event(
+                db=db,
+                company_id=company.id,
+                provider="manual_admin",
+                idempotency_key=f"admin:{company.id}:{uuid4().hex}",
+                event_type="admin_subscription_override",
+                status=normalized_status,
+                amount_cents=0,
+                raw_payload=json.dumps(
+                    {
+                        "admin_id": admin_user.id,
+                        "admin_email": admin_user.email,
+                        "is_payment_active": payload.is_payment_active,
+                        "subscription_status": normalized_status,
+                        "subscription_plan": company.subscription_plan,
+                        "period_days": payload.period_days,
+                        "reason": payload.reason,
+                    }
+                ),
+                processed_at=now,
+                commit=False,
+            )
+            db.commit()
+            db.refresh(company)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Erro ao persistir ajuste de assinatura: {str(exc)}",
+            ) from exc
 
         return cls.get_payment_status(db, company.id)
