@@ -74,6 +74,29 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
+def _load_runtime_settings():
+    """Carrega Settings resolvido sem quebrar o smoke test caso variáveis obrigatórias estejam ausentes."""
+    try:
+        from app.core.config import settings as runtime_settings
+        return runtime_settings
+    except Exception:
+        return None
+
+
+def _resolved_setting(name: str, runtime_settings: object | None = None) -> str:
+    """Resolve uma configuração priorizando os.environ com fallback para Settings resolvido."""
+    env_val = _env(name)
+    if env_val:
+        return env_val
+    settings_obj = runtime_settings if runtime_settings is not None else _load_runtime_settings()
+    if settings_obj is None:
+        return ""
+    raw = getattr(settings_obj, name, None)
+    if raw is None:
+        return ""
+    return str(raw).strip()
+
+
 def _presence_status(name: str, *, has_default: bool = False) -> VarStatus:
     if _env(name):
         return "SET"
@@ -223,7 +246,7 @@ def check_settings_contract(_timeout: float) -> CheckResult:
 def check_database(timeout: float) -> CheckResult:
     """Testa conexão real PostgreSQL via SQLAlchemy (proíbe SQLite)."""
     start = time.perf_counter()
-    db_url = _env("DATABASE_URL")
+    db_url = _resolved_setting("DATABASE_URL")
     env_vars: dict[str, VarStatus] = {
         "DATABASE_URL": "FAIL",
         "DB_POOL_SIZE": _presence_status("DB_POOL_SIZE", has_default=True),
@@ -292,9 +315,10 @@ def check_database(timeout: float) -> CheckResult:
 def check_supabase(timeout: float) -> CheckResult:
     """Testa conexão com Supabase Storage e verifica existência dos buckets privados."""
     start = time.perf_counter()
-    url = _env("SUPABASE_URL")
-    key = _env("SUPABASE_KEY")
-    jwt_secret = _env("SUPABASE_JWT_SECRET")
+    runtime_settings = _load_runtime_settings()
+    url = _resolved_setting("SUPABASE_URL", runtime_settings)
+    key = _resolved_setting("SUPABASE_KEY", runtime_settings)
+    jwt_secret = _resolved_setting("SUPABASE_JWT_SECRET", runtime_settings)
     env_vars: dict[str, VarStatus] = {
         "SUPABASE_URL": "SET" if url else "UNSET",
         "SUPABASE_KEY": "SET" if key else "UNSET",
@@ -546,8 +570,9 @@ def check_gemini(timeout: float) -> CheckResult:
 def check_resend(timeout: float) -> CheckResult:
     """Valida credencial do Resend (SMTP_PASSWORD) e domínio remetente sem disparar e-mail."""
     start = time.perf_counter()
-    api_key = _env("SMTP_PASSWORD")
-    from_email = _env("EMAILS_FROM_EMAIL")
+    runtime_settings = _load_runtime_settings()
+    api_key = _resolved_setting("SMTP_PASSWORD", runtime_settings)
+    from_email = _resolved_setting("EMAILS_FROM_EMAIL", runtime_settings)
     env_vars: dict[str, VarStatus] = {
         "SMTP_PASSWORD": "UNSET" if not api_key else "FAIL",
         "EMAILS_FROM_EMAIL": "SET" if from_email else "UNSET",
@@ -556,7 +581,7 @@ def check_resend(timeout: float) -> CheckResult:
     }
 
     if not api_key:
-        is_prod = _env("ENV").lower() == "production"
+        is_prod = _resolved_setting("ENV", runtime_settings).lower() == "production"
         return CheckResult(
             service="resend",
             scope="backend",
@@ -735,15 +760,6 @@ def check_sentry(timeout: float) -> CheckResult:
         )
 
 
-def _load_runtime_settings():
-    """Carrega Settings resolvido sem quebrar o smoke test caso variáveis obrigatórias estejam ausentes."""
-    try:
-        from app.core.config import settings as runtime_settings
-        return runtime_settings
-    except Exception:
-        return None
-
-
 def check_whatsapp(timeout: float) -> CheckResult:
     """Verifica conectividade com a Evolution API quando WHATSAPP_ENABLED=true."""
     runtime_settings = _load_runtime_settings()
@@ -751,9 +767,9 @@ def check_whatsapp(timeout: float) -> CheckResult:
     start = time.perf_counter()
     raw_enabled = _env("WHATSAPP_ENABLED")
     enabled = _is_truthy(raw_enabled) if raw_enabled else bool(getattr(runtime_settings, "WHATSAPP_ENABLED", False))
-    api_url = (_env("WHATSAPP_API_URL") or (getattr(runtime_settings, "WHATSAPP_API_URL", None) or "")).rstrip("/")
-    api_token = _env("WHATSAPP_API_TOKEN") or (getattr(runtime_settings, "WHATSAPP_API_TOKEN", None) or "")
-    instance = _env("WHATSAPP_INSTANCE") or (getattr(runtime_settings, "WHATSAPP_INSTANCE", None) or "")
+    api_url = _resolved_setting("WHATSAPP_API_URL", runtime_settings).rstrip("/")
+    api_token = _resolved_setting("WHATSAPP_API_TOKEN", runtime_settings)
+    instance = _resolved_setting("WHATSAPP_INSTANCE", runtime_settings)
     env_vars: dict[str, VarStatus] = {
         "WHATSAPP_ENABLED": "SET" if _env("WHATSAPP_ENABLED") else "DEFAULT",
         "WHATSAPP_API_URL": _presence_status("WHATSAPP_API_URL"),
@@ -786,8 +802,8 @@ def check_whatsapp(timeout: float) -> CheckResult:
             blocking=True,
         )
 
-    parsed_wa = urlparse(api_url)
     try:
+        parsed_wa = urlparse(api_url)
         _ = parsed_wa.port
     except ValueError:
         env_vars["WHATSAPP_API_URL"] = "FAIL"
@@ -795,7 +811,7 @@ def check_whatsapp(timeout: float) -> CheckResult:
             service="whatsapp",
             scope="backend",
             status="FAIL",
-            summary="WHATSAPP_API_URL com porta inválida",
+            summary="WHATSAPP_API_URL malformada ou com porta inválida",
             env_vars=env_vars,
             blocking=True,
         )
@@ -1120,9 +1136,7 @@ def should_run_startup_gate() -> bool:
     - Roda automaticamente em ENV=production (a menos que STARTUP_SMOKE_TEST=false).
     - Em development, só roda se STARTUP_SMOKE_TEST=true.
     """
-    runtime_settings = _load_runtime_settings()
-
-    env = (_env("ENV") or (getattr(runtime_settings, "ENV", None) or "")).strip().lower()
+    env = _resolved_setting("ENV").lower()
     if env == "test":
         return False
     override = _env("STARTUP_SMOKE_TEST").lower()

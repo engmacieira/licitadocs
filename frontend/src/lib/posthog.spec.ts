@@ -201,4 +201,50 @@ describe('posthog', () => {
       $current_url: 'https://licitadocs.com.br/reset-password',
     });
   });
+
+  it('sanitiza URLs sensíveis também em $set e $set_once no hook before_send', () => {
+    initPostHog({
+      MODE: 'production',
+      PROD: true,
+      VITE_POSTHOG_KEY: 'test-key',
+    });
+
+    interface MockPostHogEvent {
+      event: string;
+      properties?: Record<string, unknown>;
+      $set?: Record<string, unknown>;
+      $set_once?: Record<string, unknown>;
+    }
+
+    const initOptions = vi.mocked(posthog.init).mock.calls[0][1] as {
+      before_send?: (event: MockPostHogEvent) => MockPostHogEvent;
+    };
+
+    const sanitizedEvent = initOptions.before_send?.({
+      event: '$identify',
+      properties: {
+        $current_url: 'https://licitadocs.com.br/reset-password?token=prop_secret',
+      },
+      $set: {
+        $current_url: 'https://licitadocs.com.br/verify-email?token=set_secret',
+      },
+      $set_once: {
+        $initial_current_url: 'https://licitadocs.com.br/reset-password?token=initial_secret',
+        $initial_referrer: 'https://licitadocs.com.br/verify-email?token=ref_secret',
+      },
+    });
+
+    expect(sanitizedEvent?.properties?.$current_url).toBe(
+      'https://licitadocs.com.br/reset-password',
+    );
+    expect(sanitizedEvent?.$set?.$current_url).toBe(
+      'https://licitadocs.com.br/verify-email',
+    );
+    expect(sanitizedEvent?.$set_once?.$initial_current_url).toBe(
+      'https://licitadocs.com.br/reset-password',
+    );
+    expect(sanitizedEvent?.$set_once?.$initial_referrer).toBe(
+      'https://licitadocs.com.br/verify-email',
+    );
+  });
 });

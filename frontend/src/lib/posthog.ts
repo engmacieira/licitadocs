@@ -108,6 +108,17 @@ export function initPostHog(env: PostHogEnvConfig = import.meta.env): boolean {
       if (event.properties) {
         event.properties = sanitizeEventProperties(event.properties) ?? event.properties;
       }
+      const personEvent = event as typeof event & {
+        $set?: Record<string, unknown>;
+        $set_once?: Record<string, unknown>;
+      };
+      if (personEvent.$set) {
+        personEvent.$set = sanitizeEventProperties(personEvent.$set) ?? personEvent.$set;
+      }
+      if (personEvent.$set_once) {
+        personEvent.$set_once =
+          sanitizeEventProperties(personEvent.$set_once) ?? personEvent.$set_once;
+      }
       return event;
     },
   });

@@ -225,6 +225,7 @@ def test_inactive_accounts_cannot_read_companies(client, db_session):
 
     assert client.get("/companies/", headers=_auth_header(inactive_admin)).status_code == status.HTTP_400_BAD_REQUEST
     assert client.get(f"/companies/{company.id}", headers=_auth_header(inactive_owner)).status_code == status.HTTP_400_BAD_REQUEST
+    assert client.get("/users/me/companies", headers=_auth_header(inactive_owner)).status_code == status.HTTP_400_BAD_REQUEST
 
 
 def test_revoked_memberships_blocked_in_ai_chat(client, db_session, monkeypatch):

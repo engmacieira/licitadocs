@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_password_hash, verify_password
-from app.dependencies import get_current_user
+from app.dependencies import get_current_active_user, get_current_user
 from app.models.user_model import User
 from app.schemas.user_schemas import PasswordUpdateDTO, UserResponse, UserUpdate
 from app.schemas.company_schemas import CompanyWithRole 
@@ -96,7 +96,7 @@ def update_user_me_password(
         "Cruza os dados da empresa com o nível de permissão (MASTER ou VIEWER) que o utilizador tem nela."
     )
 )
-def read_my_companies(current_user: User = Depends(get_current_user)):
+def read_my_companies(current_user: User = Depends(get_current_active_user)):
     """Lista as empresas vinculadas ao utilizador logado."""
     results = []
     
