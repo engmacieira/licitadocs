@@ -33,7 +33,7 @@ def test_multi_tenant_access_control(client, test_user, auth_headers, test_compa
     
     response_forbidden = client.post("/ai/chat", json=payload_forbidden, headers=auth_headers)
     assert response_forbidden.status_code == status.HTTP_403_FORBIDDEN
-    assert "permissão" in response_forbidden.json()["detail"].lower()
+    assert "acesso negado" in response_forbidden.json()["detail"].lower()
 
 def test_rag_error_aborts_llm_call(client, test_company, auth_headers):
     """

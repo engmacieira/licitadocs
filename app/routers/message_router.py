@@ -118,7 +118,14 @@ def mark_as_read(
         raise HTTPException(status_code=404, detail="Mensagem não encontrada.")
         
     verify_company_access(message.company_id, current_user, db)
-    
+
+    is_admin = current_user.role == UserRole.ADMIN.value
+    if not MessageRepository.can_user_mark_message_as_read(message, is_admin=is_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o destinatário pode confirmar a leitura desta mensagem.",
+        )
+
     try:
         MessageRepository.mark_as_read(db, message_id)
         import datetime

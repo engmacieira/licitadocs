@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.context import user_id_var
+from app.models.company_model import Company
 from app.models.user_model import UserRole, User, UserCompanyLink
 from app.repositories.user_repository import UserRepository
 
@@ -151,6 +152,30 @@ def get_current_active_admin(
 
 # --- Validação de Tenant (Multi-tenancy) ---
 
+def get_active_company_ids_for_user(
+    db: Session,
+    user: User,
+    required_role: Optional[str] = None,
+) -> List[str]:
+    """
+    Retorna os IDs das empresas ativas e não deletadas com as quais o usuário
+    possui vínculo ativo e não deletado (opcionalmente filtrado por cargo na empresa).
+    """
+    query = (
+        db.query(UserCompanyLink.company_id)
+        .join(Company, UserCompanyLink.company_id == Company.id)
+        .filter(
+            UserCompanyLink.user_id == user.id,
+            UserCompanyLink.is_active.is_(True),
+            UserCompanyLink.deleted_at.is_(None),
+            Company.is_active.is_(True),
+            Company.deleted_at.is_(None),
+        )
+    )
+    if required_role:
+        query = query.filter(UserCompanyLink.role == required_role)
+    return [str(row[0]) for row in query.all()]
+
 def verify_company_access(
     company_id: str, 
     user: User, 
@@ -160,23 +185,30 @@ def verify_company_access(
     """
     Valida se o usuário tem permissão para acessar ou manipular dados de uma empresa.
     Implementa a 'Chave Mestra' para Administradores do LicitaDoc.
-    Garante o respeito ao Soft Delete e status do vínculo.
+    Garante o respeito ao Soft Delete, status do vínculo e status ativo da empresa.
     """
     
     if user.role == UserRole.ADMIN.value:
         return None  
     
-    link = db.query(UserCompanyLink).filter(
-        UserCompanyLink.user_id == user.id,
-        UserCompanyLink.company_id == company_id,
-        UserCompanyLink.is_active.is_(True),
-        UserCompanyLink.deleted_at.is_(None)
-    ).first()
+    link = (
+        db.query(UserCompanyLink)
+        .join(Company, UserCompanyLink.company_id == Company.id)
+        .filter(
+            UserCompanyLink.user_id == user.id,
+            UserCompanyLink.company_id == company_id,
+            UserCompanyLink.is_active.is_(True),
+            UserCompanyLink.deleted_at.is_(None),
+            Company.is_active.is_(True),
+            Company.deleted_at.is_(None),
+        )
+        .first()
+    )
 
     if not link:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, 
-            detail="Acesso negado: Você não possui vínculo ativo com esta empresa."
+            detail="Acesso negado: Você não possui vínculo ativo com esta empresa ou a empresa está suspensa."
         )
 
     if required_role and link.role != required_role:

@@ -17,9 +17,14 @@ from app.core.cache import get_cache, set_cache
 from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.core.database import get_db
-from app.dependencies import get_current_active_user, require_role
+from app.dependencies import (
+    get_active_company_ids_for_user,
+    get_current_active_user,
+    require_role,
+    verify_company_access,
+)
 from app.utils.file_helper import save_upload_file, get_file_url, delete_file
-from app.models.user_model import User, UserRole
+from app.models.user_model import User, UserCompanyRole, UserRole
 from app.models.document_model import Document
 from app.models.certificate_model import Certificate
 from app.models.document_type_model import DocumentType
@@ -82,20 +87,19 @@ def list_documents(
     current_user: User = Depends(get_current_active_user)
 ):
     target_company_id = company_id
-    allowed_company_ids = [link.company_id for link in current_user.company_links if link.is_active]
 
-    # Validação de Segurança Multi-Tenant
+    # Validação de Segurança Multi-Tenant (respeita vínculo ativo, soft delete e suspensão da empresa)
     if current_user.role == UserRole.ADMIN.value:
-         if not target_company_id:
-             raise HTTPException(status_code=400, detail="Admins devem especificar o company_id para listar os documentos.")
+        if not target_company_id:
+            raise HTTPException(status_code=400, detail="Admins devem especificar o company_id para listar os documentos.")
     else:
         if target_company_id:
-            if target_company_id not in allowed_company_ids:
-                raise HTTPException(status_code=403, detail="Acesso negado a esta empresa.")
-        elif allowed_company_ids:
-            target_company_id = allowed_company_ids[0]
+            verify_company_access(target_company_id, current_user, db)
         else:
-            return []
+            allowed_company_ids = get_active_company_ids_for_user(db, current_user)
+            if not allowed_company_ids:
+                return []
+            target_company_id = allowed_company_ids[0]
 
     return DocumentRepository.get_unified_by_company(db, target_company_id, is_client_upload)
 
@@ -151,16 +155,24 @@ async def upload_document(
     """Gere a entrada de documentos manuais (Cliente) e estruturados (Admin/Automação)."""
     final_company_id = target_company_id or company_id
     
-    # Validação de Acesso
+    # Validação de Acesso: escrita de documentos exige MASTER ativo em empresa ativa (ou ADMIN)
     if current_user.role != UserRole.ADMIN.value:
-        active_links = [link.company_id for link in current_user.company_links if link.is_active]
-        if not active_links:
-            raise HTTPException(status_code=403, detail="O utilizador não está vinculado a nenhuma empresa ativa.")
-        
         if not final_company_id:
-            final_company_id = active_links[0]
-        elif final_company_id not in active_links:
-            raise HTTPException(status_code=403, detail="Acesso negado a esta empresa.")
+            master_company_ids = get_active_company_ids_for_user(
+                db, current_user, required_role=UserCompanyRole.MASTER.value
+            )
+            if not master_company_ids:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Permissão insuficiente ou empresa suspensa. Requer nível MASTER ativo.",
+                )
+            final_company_id = master_company_ids[0]
+        verify_company_access(
+            final_company_id,
+            current_user,
+            db,
+            required_role=UserCompanyRole.MASTER.value,
+        )
     elif not final_company_id:
         raise HTTPException(status_code=400, detail="Admins devem enviar o ID da empresa destino.")
 
@@ -320,11 +332,8 @@ async def download_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Documento não encontrado.")
 
-    # 🔒 BLINDAGEM ANTI-IDOR / BOLA: Proteção Multi-tenant ativa
-    if current_user.role != UserRole.ADMIN.value:
-        allowed_company_ids = [link.company_id for link in current_user.company_links if link.is_active]
-        if str(doc.company_id) not in allowed_company_ids:
-            raise HTTPException(status_code=403, detail="Acesso negado a este documento.")
+    # 🔒 BLINDAGEM ANTI-IDOR / BOLA: Proteção Multi-tenant ativa (respeita suspensão da empresa)
+    verify_company_access(str(doc.company_id), current_user, db)
 
     try:
         # ✅ PREENCHIMENTO DO BLOCO: Gera a URL pública/assinada do Supabase utilizando o caminho do documento
@@ -355,21 +364,20 @@ async def export_valid_documents_zip(
     de todos os documentos com status 'valid' ou 'warning', evitando estourar a RAM
     usando complexidade espacial O(1).
     """
-    # 1. Validação de Segurança Multi-Tenant
+    # 1. Validação de Segurança Multi-Tenant (respeita suspensão da empresa e vínculo ativo)
     target_company_id = company_id
-    allowed_company_ids = [link.company_id for link in current_user.company_links if link.is_active]
 
     if current_user.role == UserRole.ADMIN.value:
-         if not target_company_id:
-             raise HTTPException(status_code=400, detail="Admins devem especificar o company_id para exportar os documentos.")
+        if not target_company_id:
+            raise HTTPException(status_code=400, detail="Admins devem especificar o company_id para exportar os documentos.")
     else:
         if target_company_id:
-            if target_company_id not in allowed_company_ids:
-                raise HTTPException(status_code=403, detail="Acesso negado a esta empresa.")
-        elif allowed_company_ids:
-            target_company_id = allowed_company_ids[0]
+            verify_company_access(target_company_id, current_user, db)
         else:
-            raise HTTPException(status_code=403, detail="Utilizador não possui empresa ativa vinculada.")
+            allowed_company_ids = get_active_company_ids_for_user(db, current_user)
+            if not allowed_company_ids:
+                raise HTTPException(status_code=403, detail="Utilizador não possui empresa ativa vinculada.")
+            target_company_id = allowed_company_ids[0]
 
     # 2. Busca os documentos da empresa, IGNORANDO uploads pendentes do cliente
     all_docs = await run_in_threadpool(DocumentRepository.get_unified_by_company, db, target_company_id, False)
@@ -472,11 +480,13 @@ def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Documento não encontrado no Cofre.")
         
-    # Segurança
-    if current_user.role != UserRole.ADMIN.value:
-        allowed_company_ids = [link.company_id for link in current_user.company_links]
-        if doc.company_id not in allowed_company_ids:
-             raise HTTPException(status_code=403, detail="Acesso negado para eliminar este documento.")
+    # Segurança: exclusão exige MASTER ativo em empresa ativa (ou ADMIN)
+    verify_company_access(
+        str(doc.company_id),
+        current_user,
+        db,
+        required_role=UserCompanyRole.MASTER.value,
+    )
              
     # Aplica o SOFT DELETE em vez de apagar do disco e dar db.delete()
     doc.deleted_at = datetime.now()
