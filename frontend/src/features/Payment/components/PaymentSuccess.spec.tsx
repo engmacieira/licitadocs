@@ -35,4 +35,21 @@ describe('PaymentSuccess Component', () => {
         const link = screen.getByRole('link', { name: /Ver Comprovante/i });
         expect(link).toHaveAttribute('href', 'https://pay.stripe.com/receipts/test');
     });
+
+    it('should block arbitrary, non-HTTPS, or non-Stripe receipt URLs (Open Redirect protection)', () => {
+        const maliciousUrls = [
+            'https://evil.example/phishing',
+            'http://pay.stripe.com/receipts/insecure',
+            'javascript:alert(1)',
+            'https://pay.stripe.com.evil.example/receipts/test',
+        ];
+
+        for (const badUrl of maliciousUrls) {
+            const { unmount } = render(
+                <PaymentSuccess {...defaultProps} receiptUrl={badUrl} />,
+            );
+            expect(screen.queryByRole('link', { name: /Ver Comprovante/i })).not.toBeInTheDocument();
+            unmount();
+        }
+    });
 });

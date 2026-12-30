@@ -114,8 +114,24 @@ def sanitize_sentry_event(event: dict[str, Any], _hint: dict[str, Any]) -> dict[
     exception = event.get("exception")
     if isinstance(exception, dict) and isinstance(exception.get("values"), list):
         for exc in exception["values"]:
-            if isinstance(exc, dict) and isinstance(exc.get("value"), str):
-                exc["value"] = _scrub_string(exc["value"])
+            if isinstance(exc, dict):
+                if isinstance(exc.get("value"), str):
+                    exc["value"] = _scrub_string(exc["value"])
+                stacktrace = exc.get("stacktrace")
+                if isinstance(stacktrace, dict) and isinstance(stacktrace.get("frames"), list):
+                    for frame in stacktrace["frames"]:
+                        if isinstance(frame, dict) and isinstance(frame.get("vars"), dict):
+                            frame["vars"] = _scrub_value(frame["vars"])
+
+    threads = event.get("threads")
+    if isinstance(threads, dict) and isinstance(threads.get("values"), list):
+        for thread in threads["values"]:
+            if isinstance(thread, dict):
+                stacktrace = thread.get("stacktrace")
+                if isinstance(stacktrace, dict) and isinstance(stacktrace.get("frames"), list):
+                    for frame in stacktrace["frames"]:
+                        if isinstance(frame, dict) and isinstance(frame.get("vars"), dict):
+                            frame["vars"] = _scrub_value(frame["vars"])
 
     return event
 
@@ -154,6 +170,7 @@ def init_sentry(cfg: Settings = settings) -> bool:
         traces_sample_rate=traces_sample_rate,
         profiles_sample_rate=profiles_sample_rate,
         send_default_pii=False,
+        include_local_variables=False,
         before_send=sanitize_sentry_event,
     )
     logger.info(

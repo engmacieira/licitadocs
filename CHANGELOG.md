@@ -54,6 +54,11 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 * Artefatos legados e rastreamento indevido de `frontend/coverage/` no índice Git (`app/services/crawlers/tst_crawler_poc.py`, `frontend/public/favicon-licitadocs(antigo).png`, `docs/historico/releases/v0.9.0_BLINDAGEM (sprint10).md`).
 
 ### Segurança
+* **Onda 5 P3 — Hardening: Autoescape E-mail, Open Redirect, Sentry PII e WhatsApp HTTPS (`#121`):**
+  * `app/services/email_service.py`: habilitado `autoescape=select_autoescape(["html", "xml"])` no `jinja2.Environment`, neutralizando injeção HTML via `company_name` nos alertas administrativos.
+  * `PaymentSuccessOrchestrator.tsx` e `PaymentSuccess.tsx`: removida leitura de `receipt_url` da query string (usando apenas `latest_receipt_url` retornado pelo backend autenticado) e adicionada validação estrita `https:` + whitelist de origens Stripe (`getSafeReceiptUrl`).
+  * `app/core/sentry.py`: `include_local_variables=False` em `sentry_sdk.init` e sanitização de `frame["vars"]` em `sanitize_sentry_event` para evitar vazamento de CPF/CNPJ.
+  * `app/services/whatsapp_service.py` e `app/core/startup_checks.py`: validação unificada via `Settings` resolvido e bloqueio de URLs remotas sem HTTPS no adapter antes do envio de credenciais.
 * **Onda 4 P2 — Persistência de Soft-Delete e Atribuição de Auditoria (`#120`):**
   * `CompanyRepository.delete` e `EmissionRuleRepository.delete` agora efetivam `db.commit()` (com rollback em falhas) via `BaseRepository.soft_delete(..., commit=True)` antes de retornar sucesso e só disparam eventos de auditoria após o commit confirmado.
   * `DELETE /admin/companies/{company_id}` e `DELETE /emission-rules/{rule_id}` propagam explicitamente `actor_id=str(current_admin.id)` para a auditoria, evitando perda de atribuição de `AuditLog.user_id` entre worker threads síncronas do FastAPI.
